@@ -1,7 +1,7 @@
 import { Assets } from 'pixi.js'
 import { getIconPath, canAfford, isValidCondition, getBuildingAsset } from '../lib'
 import { t } from '../lib/lang'
-import { BUILDING_TYPES, FAMILY_TYPES, SOUND_CUES } from '../constants'
+import { BUILDING_TYPES, FAMILY_TYPES, POPULATION_MAX, SOUND_CUES } from '../constants'
 import { getWallIcon, type WallOwner } from '../lib/buildings/walls'
 import { getTowerType, type TowerOwner } from '../lib/buildings/towers'
 import { syncHitPointsInfo } from './BaseEntityInterface'
@@ -338,8 +338,7 @@ export class BottombarManager {
   }
 
   getBuildingTooltip(type: string, owner: PlayerLike, config: BuildingConfig): TooltipContent {
-    const displayType =
-      type === BUILDING_TYPES.watchTower ? getTowerType(owner as TowerOwner) : type
+    const displayType = type === BUILDING_TYPES.watchTower ? getTowerType(owner as TowerOwner) : type
     return {
       title: t(displayType),
       description: t(`${displayType}Description`),
@@ -386,7 +385,7 @@ export class BottombarManager {
       onClick: (selection: RuntimeEntity) => {
         if (!isBuildingEntity(selection)) return
         if (canAfford(player, unit.cost)) {
-          if (player.population >= player.populationMax) {
+          if (player.population >= Math.min(POPULATION_MAX, player.populationMax)) {
             menu.showMessage(t('needHouses'), 'warning')
             return
           }
@@ -414,7 +413,7 @@ export class BottombarManager {
         img.addEventListener('pointerup', () => {
           this.playUiClick()
           if (canAfford(player, unit.cost)) {
-            if (player.population >= player.populationMax) {
+            if (player.population >= Math.min(POPULATION_MAX, player.populationMax)) {
               menu.showMessage(t('needHouses'), 'warning')
               return
             }
@@ -461,8 +460,7 @@ export class BottombarManager {
       id: type,
       tooltip: () => this.getBuildingTooltip(type, owner, config),
       icon: () => {
-        const displayType =
-          type === BUILDING_TYPES.watchTower ? getTowerType(owner as TowerOwner) : type
+        const displayType = type === BUILDING_TYPES.watchTower ? getTowerType(owner as TowerOwner) : type
         const assets = getBuildingAsset(displayType, owner, Assets)
         return getIconPath(
           type === BUILDING_TYPES.smallWall
@@ -472,8 +470,7 @@ export class BottombarManager {
       },
       hide: () => !owner.isBuildingEligible?.(type),
       onClick: () => {
-        const displayType =
-          type === BUILDING_TYPES.watchTower ? getTowerType(owner as TowerOwner) : type
+        const displayType = type === BUILDING_TYPES.watchTower ? getTowerType(owner as TowerOwner) : type
         const assets = getBuildingAsset(displayType, owner, Assets)
         controls.removeMouseBuilding()
         if (canAfford(owner, config.cost)) {

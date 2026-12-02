@@ -111,6 +111,7 @@ export class BuildingProduction {
     const unit = building.owner.config.units[type]
     if (building.isBuilt && !building.isDead && (canAfford(building.owner, unit.cost) || alreadyPaid)) {
       if (!alreadyPaid) {
+        if (building.owner.population >= Math.min(POPULATION_MAX, building.owner.populationMax)) return false
         if (building.owner.type === PLAYER_TYPES.ai) {
           if (!building.queue.length && building.loading === null) {
             payCost(building.owner, unit.cost)
