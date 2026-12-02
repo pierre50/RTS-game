@@ -113,9 +113,6 @@ export interface UnitEntity extends RuntimeEntityBase {
   transportedUnits?: UnitEntity[]
   transportLoadShoreCell?: RuntimeCell | null
   transportLoadCoastCell?: RuntimeCell | null
-  queue?: string[]
-  buyUnit?: (type: string) => void
-  cancelUnits?: (type: string) => void
   upgrade?: (target: string) => void
 
   // Movement / order state
@@ -240,6 +237,8 @@ export interface UnitEntity extends RuntimeEntityBase {
 export interface BuildingEntity extends RuntimeEntityBase {
   isBuilt?: boolean
   queue?: string[]
+  buyUnit?: (type: string, alreadyPaid?: boolean, force?: boolean, extra?: UnitCreationExtra) => boolean | undefined
+  cancelUnits?: (type: string) => boolean
   technology?: { type?: string; config?: TechnologyConfig } | null
   isUsedBy?: RuntimeEntity | null
   addChild?: Container['addChild']

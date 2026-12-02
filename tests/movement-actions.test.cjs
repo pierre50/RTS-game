@@ -80,6 +80,50 @@ const constants = {
   },
 }
 
+test('woodcutter delivers a full load before taking more wood', () => {
+  const calls = []
+  const tree = { family: 'resource', hitPoints: 0, quantity: 20, selected: false }
+  let gatherTick
+  const { UnitActions } = loadModule('app/classes/unit/UnitActions.ts', {
+    'pixi.js': { Assets: { cache: { get: () => null } } },
+    '../../constants': {
+      ...constants,
+      FAMILY_TYPES: { ...constants.FAMILY_TYPES, resource: 'resource' },
+      LOADING_FOOD_TYPES: [],
+      LOADING_TYPES: { wood: 'wood' },
+      SHEET_TYPES: { action: 'action' },
+      SOUND_CUES: { villager: {} },
+      TYPE_ACTION: {},
+    },
+    '../../lib': {},
+    '../Projectile': { Projectile: class {} },
+    '../../lib/buildings/towers': {},
+  })
+  const unit = {
+    context: { menu: {} },
+    dest: tree,
+    gatheringRate: { woodcutter: 1 },
+    getActionCondition: () => true,
+    loading: 9,
+    loadingMax: { wood: 10 },
+    loadingType: 'wood',
+    setTextures: () => {},
+    sendToDelivery: () => calls.push('deliver'),
+    sprite: {},
+    startInterval: callback => { gatherTick = callback },
+    updateInterfaceLoading: () => {},
+    work: 'woodcutter',
+  }
+
+  new UnitActions(unit).getAction(constants.ACTION_TYPES.chopwood)
+  gatherTick()
+  assert.equal(unit.loading, 10)
+  assert.equal(tree.quantity, 19)
+  gatherTick()
+  assert.deepEqual(calls, ['deliver'])
+  assert.equal(tree.quantity, 19)
+})
+
 test('switching a recolored sprite back to blue clears its color filter', () => {
   const { changeSpriteColor } = loadModule('app/lib/graphics/colors.ts', {
     'pixi.js': { Texture: { from: () => ({}) } },

@@ -100,3 +100,51 @@ test('resource rally commands keep the spawned unit context', () => {
   assert.deepEqual(calls[0][1], { i: 1, j: 1, type: 'Villager' })
   assert.deepEqual(calls[1], [unit, tree])
 })
+
+test('town center shows a villager button that queues and cancels production', () => {
+  const calls = []
+  const player = {
+    config: { units: { Villager: { cost: { food: 50 }, icon: 'villager' } } },
+    population: 1,
+    populationMax: 10,
+  }
+  const menu = { context: { player } }
+  const { BottombarManager } = loadModule('app/ui/BottombarManager.ts', {
+    'pixi.js': { Assets: {} },
+    '../constants': { FAMILY_TYPES: { building: 'building', unit: 'unit' }, SOUND_CUES: { ui: { menuClick: 'click' } } },
+    '../lib': { canAfford: () => true, getIconPath: icon => icon, isValidCondition: () => true },
+    '../lib/lang': { t: key => key },
+    '../lib/buildings/walls': {},
+    '../lib/buildings/towers': {},
+    './BaseEntityInterface': {},
+    '../lib/uiSound': { playUiSound: () => {} },
+  })
+  const manager = new BottombarManager(menu)
+  manager.toggleButtonCancel = () => {}
+  const building = {
+    family: 'building',
+    queue: [],
+    buyUnit: type => calls.push(['buy', type]),
+    cancelUnits: type => calls.push(['cancel', type]),
+  }
+  const createElement = () => ({
+    children: [],
+    listeners: {},
+    classList: { add() {} },
+    appendChild(child) { this.children.push(child) },
+    addEventListener(name, listener) { this.listeners[name] = listener },
+  })
+  const oldDocument = global.document
+  global.document = { createElement }
+  try {
+    const host = createElement()
+    manager.getUnitButton('Villager').onCreate(building, host)
+    assert.equal(host.children.length, 2)
+    const [image, cancel] = host.children[0].children
+    image.listeners.pointerup()
+    cancel.listeners.pointerup()
+    assert.deepEqual(calls, [['buy', 'Villager'], ['cancel', 'Villager']])
+  } finally {
+    global.document = oldDocument
+  }
+})

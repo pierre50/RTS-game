@@ -455,6 +455,10 @@ export class UnitActions {
         unit.setTextures?.(SHEET_TYPES.action)
         unit.startInterval?.(
           () => {
+            if ((unit.loading ?? 0) >= (unit.loadingMax?.[LOADING_TYPES.wood] ?? Infinity)) {
+              unit.sendToDelivery?.()
+              return
+            }
             const dest = isResourceEntity(unit.dest) ? unit.dest : null
             if (!unit.getActionCondition?.(dest)) {
               if ((dest?.quantity ?? 0) <= 0) {
