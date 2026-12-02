@@ -56,30 +56,6 @@ export default class MainMenu {
     const panel = document.createElement('div')
     panel.className = 'menu-panel menu-panel--home ui-panel-enter'
 
-    const logoShell = document.createElement('div')
-    logoShell.className = 'menu-title-shell'
-
-    const logo = document.createElement('img')
-    logo.className = 'menu-title'
-    logo.src = 'assets/logo.png'
-    logo.alt = 'Dawn of Empires'
-    logo.decoding = 'async'
-    logo.fetchPriority = 'high'
-    logoShell.appendChild(logo)
-    panel.appendChild(logoShell)
-
-    const revealLogo = () => {
-      requestAnimationFrame(() => {
-        logoShell.classList.add('is-loaded')
-      })
-    }
-
-    if (logo.complete) {
-      revealLogo()
-    } else {
-      logo.addEventListener('load', revealLogo, { once: true })
-    }
-
     const buttons = document.createElement('div')
     buttons.className = 'button-group'
     buttons.appendChild(this._btn(t('newGame'), this.onStart))
@@ -87,12 +63,7 @@ export default class MainMenu {
     buttons.appendChild(this._btn(t('settings'), () => this._openSettings()))
     panel.appendChild(buttons)
 
-    const copyright = document.createElement('div')
-    copyright.className = 'menu-copyright'
-    copyright.textContent = '© 2026 Dawn of Empires'
-
     this.el.appendChild(panel)
-    this.el.appendChild(copyright)
   }
 
   _getHomeButtons(): HTMLButtonElement[] {
