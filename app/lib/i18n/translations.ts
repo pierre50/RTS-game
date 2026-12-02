@@ -9,6 +9,13 @@ export const TRANSLATIONS = {
     continueGame: 'Continuer',
     loadGame: 'Charger une Partie',
     settings: 'Paramètres',
+    about: 'À propos',
+    aboutProject:
+      'Dawn of Empires est un prototype expérimental de jeu de stratégie en temps réel, développé en TypeScript avec PixiJS.',
+    aboutPurpose:
+      'J’utilise des graphismes d’Age of Empires pour me concentrer sur la programmation des mécaniques du jeu et apprendre à construire un RTS dans le navigateur.',
+    aboutCredits:
+      'C’est un projet personnel et non officiel. Les graphismes d’Age of Empires appartiennent à leurs ayants droit ; ce projet n’est pas affilié à ses créateurs.',
     language: 'Langue',
     configuration: 'Configuration',
     players: 'Joueurs',
@@ -264,6 +271,13 @@ export const TRANSLATIONS = {
     continueGame: 'Continue',
     loadGame: 'Load Game',
     settings: 'Settings',
+    about: 'About',
+    aboutProject:
+      'Dawn of Empires is an experimental real-time strategy game prototype built with TypeScript and PixiJS.',
+    aboutPurpose:
+      'I use graphics from Age of Empires to focus on programming the game mechanics and learn how to build an RTS in the browser.',
+    aboutCredits:
+      'This is a personal, unofficial project. The Age of Empires graphics belong to their respective rights holders; this project is not affiliated with its creators.',
     language: 'Language',
     configuration: 'Configuration',
     players: 'Players',

@@ -61,6 +61,7 @@ export default class MainMenu {
     buttons.appendChild(this._btn(t('newGame'), this.onStart))
     buttons.appendChild(this._btn(t('loadGame'), () => this._openSaveList()))
     buttons.appendChild(this._btn(t('settings'), () => this._openSettings()))
+    buttons.appendChild(this._btn(t('about'), () => this._openAbout()))
     panel.appendChild(buttons)
 
     this.el.appendChild(panel)
@@ -118,6 +119,19 @@ export default class MainMenu {
       },
     })
     new Modal({ title: t('settings'), content })
+  }
+
+  _openAbout(): void {
+    const content = document.createElement('div')
+    content.className = 'about-content'
+
+    for (const key of ['aboutProject', 'aboutPurpose', 'aboutCredits']) {
+      const paragraph = document.createElement('p')
+      paragraph.textContent = t(key)
+      content.appendChild(paragraph)
+    }
+
+    new Modal({ title: t('about'), content })
   }
 
   _openSaveList(): void {

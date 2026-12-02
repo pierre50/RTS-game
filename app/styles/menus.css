@@ -81,6 +81,19 @@
   padding: 0;
 }
 
+.about-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap-12);
+  width: min(520px, calc(100vw - 96px));
+  color: var(--main-text-color);
+  line-height: 1.5;
+}
+
+.about-content p {
+  margin: 0;
+}
+
 .config-form {
   display: flex;
   flex-direction: column;
