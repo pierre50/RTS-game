@@ -72,7 +72,11 @@ export type AIEntityLike = {
   meleeArmor?: number
   pierceArmor?: number
   sendTo?(target: AIEntityLike | RuntimeEntity | RuntimeCell | TransportCell, action?: string): void
-  sendToWithCell?(target: AIEntityLike | RuntimeEntity, cell: RuntimeCell | TransportCell, action?: string): boolean | void
+  sendToWithCell?(
+    target: AIEntityLike | RuntimeEntity,
+    cell: RuntimeCell | TransportCell,
+    action?: string
+  ): boolean | void
   sendToFish?(target: AIEntityLike | RuntimeEntity): boolean | void
   sendToTree?(target: AIEntityLike | RuntimeEntity): boolean | void
   sendToStone?(target: AIEntityLike | RuntimeEntity): boolean | void
@@ -230,7 +234,6 @@ export type AIStrategyPlayerLike = {
     needsNavalTransport(militaryCount?: number): boolean
     getEconomicDemand(): AIResourceAmount
   }
-  enemyPlayers(): AIEnemyPlayerLike[]
   getHomeAnchor(): AIGridPosition | null
   buildingsByTypes(types: string[]): AIBuildingLike[]
   getLivingUnitsByType(type: string): AIEntityLike[]
@@ -243,14 +246,14 @@ export type AIStrategyPlayerLike = {
   isBuildingThreatened?(building: AIEntityLike): boolean
 }
 
-export type AIEnemyPlayerLike = AIGridPosition & {
-  buildings: AIBuildingLike[]
-}
-
 export type AIMemoryLike = {
   i: number
   j: number
   label?: string
+  family?: string
+  type?: string
+  hitPoints?: number
+  totalHitPoints?: number
   visible?: boolean
   lastSeenAt: number
   instance?: AIEntityLike | null
@@ -316,7 +319,7 @@ export type AINavalOpportunity = {
 
 export type AIStrategySnapshot = {
   map: RuntimeMap
-  otherPlayers: AIGridPosition[]
+  knownEnemyPositions: AIGridPosition[]
   villagers: AIEntityLike[]
   maxVillagers: number
   towncenters: AIBuildingLike[]

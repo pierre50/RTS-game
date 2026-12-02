@@ -245,11 +245,12 @@ export class AIEconomy {
   isLocationSafe(pos: AIEntityLike): boolean {
     const { ai } = this
     const dangerRadius = 15
-    for (const b of ai.foundedEnemyBuildings) {
-      if (instancesDistance(pos, b) < dangerRadius) return false
-    }
-    for (const u of ai.foundedEnemyUnits) {
-      if (instancesDistance(pos, u) < dangerRadius) return false
+    const nearbyMemories = [
+      ...(ai.getEnemyMemories?.({ family: FAMILY_TYPES.unit, freshWithin: 20000 }) || []),
+      ...(ai.getEnemyMemories?.({ family: FAMILY_TYPES.building }) || []),
+    ]
+    for (const memory of nearbyMemories) {
+      if (instancesDistance(pos, memory) < dangerRadius) return false
     }
     return true
   }

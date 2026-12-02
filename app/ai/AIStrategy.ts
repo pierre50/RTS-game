@@ -1,4 +1,4 @@
-import { ACTION_TYPES, BUILDING_TYPES, UNIT_TYPES, WORK_TYPES } from '../constants'
+import { ACTION_TYPES, BUILDING_TYPES, FAMILY_TYPES, UNIT_TYPES, WORK_TYPES } from '../constants'
 import { canAfford, canPlaceBuildingAt, getPositionInGridAroundInstance, instancesDistance } from '../lib'
 import { AIMilitary } from './AIMilitary'
 import {
@@ -25,7 +25,6 @@ import type {
   AIDockOpportunity,
   AIEntityConfig,
   AIEntityLike,
-  AIEnemyPlayerLike,
   AIGridPosition,
   AILandAccessDiagnostic,
   AINavalOpportunity,
@@ -451,13 +450,8 @@ export class AIStrategy {
   }
 
   getPrimaryEnemyAnchor(): AIGridPosition | null {
-    const enemy = this.ai.enemyPlayers()[0]
-    if (!enemy) return null
-    return (
-      enemy.buildings.find(
-        (building: AIBuildingLike) => building.type === BUILDING_TYPES.townCenter && !building.isDead
-      ) || enemy
-    )
+    const buildings = this.ai.getEnemyMemories({ family: FAMILY_TYPES.building })
+    return buildings.find(memory => memory.type === BUILDING_TYPES.townCenter) || buildings[0] || null
   }
 
   needsNavalTransport(militaryCount: number = 0): boolean {
@@ -465,15 +459,11 @@ export class AIStrategy {
     if (ai.age < 1 || militaryCount < NAVAL_TRANSPORT_MIN_ARMY) return false
     const home = ai.getHomeAnchor()
     if (!home) return false
-    return ai.enemyPlayers().some((enemy: AIEnemyPlayerLike) => {
-      const enemyAnchor =
-        enemy.buildings.find(
-          (building: AIBuildingLike) => building.type === BUILDING_TYPES.townCenter && !building.isDead
-        ) || enemy
-      const diagnostic = this.getLandAccessDiagnostic(home, enemyAnchor)
-      ai.lastNavalConnectivity = diagnostic
-      return enemyAnchor && !diagnostic.reachable
-    })
+    const knownBuildings = ai.getEnemyMemories({ family: FAMILY_TYPES.building })
+    if (!knownBuildings.length) return false
+    const diagnostics = knownBuildings.map(memory => this.getLandAccessDiagnostic(home, memory))
+    ai.lastNavalConnectivity = diagnostics.find(diagnostic => !diagnostic.reachable) || diagnostics[0]
+    return diagnostics.every(diagnostic => !diagnostic.reachable)
   }
 
   hasLandingRoomNear(target: AIGridPosition): boolean {
@@ -488,12 +478,7 @@ export class AIStrategy {
       for (let j = minJ; j <= maxJ; j++) {
         const cell = grid[i]?.[j]
         if (!cell?.waterBorder || cell.solid || cell.border) continue
-        const landNeighbors = [
-          grid[i - 1]?.[j],
-          grid[i + 1]?.[j],
-          grid[i]?.[j - 1],
-          grid[i]?.[j + 1],
-        ]
+        const landNeighbors = [grid[i - 1]?.[j], grid[i + 1]?.[j], grid[i]?.[j - 1], grid[i]?.[j + 1]]
         if (landNeighbors.some(neighbor => this.isLandPassable(neighbor))) return true
       }
     }
@@ -516,12 +501,7 @@ export class AIStrategy {
       for (let j = minJ; j <= maxJ; j++) {
         const cell = grid[i]?.[j]
         if (!cell?.waterBorder || cell.solid || cell.border) continue
-        const landNeighbors = [
-          grid[i - 1]?.[j],
-          grid[i + 1]?.[j],
-          grid[i]?.[j - 1],
-          grid[i]?.[j + 1],
-        ]
+        const landNeighbors = [grid[i - 1]?.[j], grid[i + 1]?.[j], grid[i]?.[j - 1], grid[i]?.[j + 1]]
         if (landNeighbors.some(neighbor => this.isLandPassable(neighbor))) landingCells.push(cell)
       }
     }
@@ -530,10 +510,19 @@ export class AIStrategy {
   }
 
   getPrimaryTransportTarget(): AIGridPosition | null {
-    return this.getPrimaryEnemyAnchor()
+    const home = this.ai.getHomeAnchor()
+    if (!home) return null
+    return (
+      this.ai
+        .getEnemyMemories({ family: FAMILY_TYPES.building })
+        .find(memory => !this.getLandAccessDiagnostic(home, memory).reachable) || null
+    )
   }
 
-  hasUsableTransportDock(dock: AIGridPosition, target: AIGridPosition | null = this.getPrimaryTransportTarget()): boolean {
+  hasUsableTransportDock(
+    dock: AIGridPosition,
+    target: AIGridPosition | null = this.getPrimaryTransportTarget()
+  ): boolean {
     return !!target && this.isTransportDockUsable(dock, target)
   }
 
@@ -628,8 +617,7 @@ export class AIStrategy {
 
   getHealthyDocks(): AIBuildingLike[] {
     const docks = typeof this.ai.buildingsByTypes === 'function' ? this.ai.buildingsByTypes([BUILDING_TYPES.dock]) : []
-    return docks
-      .filter((building: AIBuildingLike) => building && !building.isDead && !building.isDestroyed)
+    return docks.filter((building: AIBuildingLike) => building && !building.isDead && !building.isDestroyed)
   }
 
   getNearestDockDistance(instance: AIGridPosition, docks: AIBuildingLike[] = this.getHealthyDocks()): number {
@@ -719,7 +707,11 @@ export class AIStrategy {
         : null
     }
 
-    if (opportunity.needsTransport && opportunity.dockPosition && this.hasUsableTransportDock(opportunity.dockPosition)) {
+    if (
+      opportunity.needsTransport &&
+      opportunity.dockPosition &&
+      this.hasUsableTransportDock(opportunity.dockPosition)
+    ) {
       return opportunity.dockPosition
     }
 
@@ -960,7 +952,7 @@ export class AIStrategy {
     const { ai } = this
     const {
       map,
-      otherPlayers,
+      knownEnemyPositions,
       towncenters,
       houses,
       farms,
@@ -998,7 +990,7 @@ export class AIStrategy {
     }
 
     const isEnemyFacing = (origin: AIGridPosition) => (cell: AIGridPosition) =>
-      otherPlayers.every(player => instancesDistance(cell, player) <= instancesDistance(origin, player))
+      knownEnemyPositions.every(enemy => instancesDistance(cell, enemy) <= instancesDistance(origin, enemy))
     const ageUpReserve = this.getAgeUpReserve()
     const buy = (
       condition: boolean,

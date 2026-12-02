@@ -20,6 +20,7 @@ function loadAIStrategy() {
       market: 'Market',
       townCenter: 'TownCenter',
     },
+    FAMILY_TYPES: { building: 'building' },
     UNIT_TYPES: {
       fishingBoat: 'FishingBoat',
       lightTransport: 'LightTransport',
@@ -79,7 +80,7 @@ function loadAIMilitary(libOverrides = {}) {
   const constants = {
     ACTION_TYPES: { attack: 'attack', loadTransport: 'loadTransport' },
     BUILDING_TYPES: { townCenter: 'TownCenter' },
-    FAMILY_TYPES: { unit: 'unit' },
+    FAMILY_TYPES: { building: 'building', unit: 'unit' },
     UNIT_TYPES: { lightTransport: 'LightTransport' },
   }
   const module = { exports: {} }
@@ -224,12 +225,12 @@ test('naval transport is needed when the enemy island has no land path', () => {
   const ai = {
     age: 1,
     context: { map: { grid, size: 4 } },
-    enemyPlayers: () => [{ buildings: [{ i: 2, j: 4, type: 'TownCenter' }] }],
+    getEnemyMemories: () => [{ i: 2, j: 4, type: 'TownCenter', family: 'building' }],
     getHomeAnchor: () => ({ i: 2, j: 0 }),
   }
   const strategy = new AIStrategy(ai)
 
-  const diagnostic = strategy.getLandAccessDiagnostic(ai.getHomeAnchor(), ai.enemyPlayers()[0].buildings[0])
+  const diagnostic = strategy.getLandAccessDiagnostic(ai.getHomeAnchor(), ai.getEnemyMemories()[0])
 
   assert.equal(diagnostic.reachable, false)
   assert.equal(diagnostic.reason, 'no_land_path')
@@ -271,4 +272,194 @@ test('landing cells are ignored when there is no valid land room to unload', () 
   const military = new AIMilitary(ai, {})
 
   assert.equal(military.findLandingCell({ i: 0, j: 0 }, { i: 2, j: 2 }), null)
+})
+
+test('known land targets take priority over an enemy island', () => {
+  const AIStrategy = loadAIStrategy()
+  const grid = Array.from({ length: 5 }, (_, i) =>
+    Array.from({ length: 5 }, (_, j) => ({
+      border: false,
+      category: j === 2 ? 'Water' : 'Grass',
+      i,
+      j,
+      solid: false,
+      waterBorder: false,
+    }))
+  )
+  const local = { i: 2, j: 1, type: 'TownCenter', family: 'building' }
+  const island = { i: 2, j: 4, type: 'TownCenter', family: 'building' }
+  let memories = [local, island]
+  const ai = {
+    age: 1,
+    context: { map: { grid, size: 4 } },
+    getEnemyMemories: () => memories,
+    getHomeAnchor: () => ({ i: 2, j: 0 }),
+  }
+  const strategy = new AIStrategy(ai)
+
+  assert.equal(strategy.needsNavalTransport(4), false)
+  assert.equal(strategy.getPrimaryTransportTarget(), island)
+  memories = [island]
+  assert.equal(strategy.needsNavalTransport(4), true)
+})
+
+test('military does not target enemies that have never been seen or moving units lost in fog', () => {
+  const AIMilitary = loadAIMilitary()
+  const unseenBuilding = { i: 4, j: 4, type: 'TownCenter', hitPoints: 100 }
+  let memories = []
+  const ai = {
+    config: { units: {}, buildings: {} },
+    enemyPlayers: () => [{ buildings: [unseenBuilding] }],
+    getEnemyMemories: () => memories,
+    getHomeAnchor: () => ({ i: 0, j: 0 }),
+    getNow: () => 1000,
+  }
+  const military = new AIMilitary(ai, { areLandConnected: () => true })
+
+  assert.equal(military.getBestEnemyTarget(), null)
+  const movingUnit = { i: 9, j: 9, type: 'Villager', family: 'unit', hitPoints: 20 }
+  memories = [{ instance: movingUnit, i: 2, j: 2, family: 'unit', visible: false, lastSeenAt: 0 }]
+  assert.equal(military.getBestEnemyTarget(), null)
+})
+
+test('land attack selection ignores a higher scoring target across water', () => {
+  const AIMilitary = loadAIMilitary()
+  const local = { label: 'local', i: 4, j: 1, type: 'Market', family: 'building', hitPoints: 100 }
+  const island = { label: 'island', i: 0, j: 4, type: 'TownCenter', family: 'building', hitPoints: 100 }
+  const memories = [local, island].map(instance => ({
+    instance,
+    i: instance.i,
+    j: instance.j,
+    family: 'building',
+    visible: true,
+    lastSeenAt: 1000,
+    hitPoints: 100,
+    totalHitPoints: 100,
+  }))
+  const ai = {
+    config: { units: {}, buildings: {} },
+    getEnemyMemories: ({ family }) => (family === 'building' ? memories : []),
+    getHomeAnchor: () => ({ i: 0, j: 0 }),
+    getNow: () => 1000,
+  }
+  const military = new AIMilitary(ai, { areLandConnected: (_home, target) => target.j < 2 })
+
+  assert.equal(military.getBestEnemyTarget([], true), local)
+  assert.equal(military.getLandingTarget(), island)
+})
+
+test('naval operation keeps unloading until every living passenger is ashore', () => {
+  const passengers = ['one', 'two'].map(label => ({ label, loadedInTransport: true, isDead: false }))
+  const transport = {
+    label: 'transport',
+    i: 1,
+    j: 1,
+    transportedUnits: passengers.slice(),
+    isDead: false,
+  }
+  for (const passenger of passengers) passenger.loadedInTransport = transport
+  const target = { label: 'target', i: 3, j: 3, type: 'TownCenter', family: 'building', hitPoints: 100 }
+  const attacks = []
+  const moves = []
+  transport.sendTo = cell => moves.push([cell.i, cell.j])
+  for (const passenger of passengers) passenger.sendTo = enemy => attacks.push([passenger.label, enemy.label])
+  const AIMilitary = loadAIMilitary({
+    getTransportLoad: boat => boat.transportedUnits.length,
+    unloadTransport: boat => {
+      const passenger = boat.transportedUnits.shift()
+      passenger.loadedInTransport = null
+      return 1
+    },
+  })
+  const ai = {
+    context: {
+      map: {
+        grid: [
+          [null, null, null],
+          [null, { i: 1, j: 1 }, null],
+          [null, null, { i: 2, j: 2 }],
+        ],
+        size: 2,
+      },
+    },
+    getEnemyMemories: () => [{ label: 'target', instance: target }],
+    getNow: () => 1000,
+    lastNavalOperationFailure: null,
+    navalOperation: {
+      stage: 'sailing',
+      startedAt: 0,
+      targetLabel: 'target',
+      transportLabel: 'transport',
+      unitLabels: passengers.map(passenger => passenger.label),
+      landingCell: { i: 1, j: 1 },
+    },
+    units: [transport, ...passengers],
+  }
+  const military = new AIMilitary(ai, {})
+  military.findLandingCell = () => ({ i: 2, j: 2 })
+
+  assert.equal(military.handleActiveNavalOperation(), 1)
+  assert.equal(ai.navalOperation.stage, 'sailing')
+  assert.deepEqual(ai.navalOperation.landingCell, { i: 2, j: 2 })
+  assert.deepEqual(moves, [[2, 2]])
+  assert.deepEqual(attacks, [['one', 'target']])
+  transport.i = 2
+  transport.j = 2
+  assert.equal(military.handleActiveNavalOperation(), 1)
+  assert.equal(ai.navalOperation, null)
+  assert.deepEqual(attacks, [
+    ['one', 'target'],
+    ['two', 'target'],
+  ])
+})
+
+test('naval cargo returns home when the target is lost during the crossing', () => {
+  const passenger = { label: 'passenger', loadedInTransport: true, isDead: false, assault: true }
+  const moves = []
+  const transport = {
+    label: 'transport',
+    i: 1,
+    j: 1,
+    transportedUnits: [passenger],
+    isDead: false,
+    sendTo: cell => moves.push([cell.i, cell.j]),
+  }
+  passenger.loadedInTransport = transport
+  const AIMilitary = loadAIMilitary({
+    getTransportLoad: boat => boat.transportedUnits.length,
+    unloadTransport: boat => {
+      const unit = boat.transportedUnits.shift()
+      unit.loadedInTransport = null
+      return 1
+    },
+  })
+  const ai = {
+    context: {
+      map: {
+        grid: [
+          [null, null],
+          [null, { i: 1, j: 1 }],
+        ],
+      },
+    },
+    getEnemyMemories: () => [],
+    getNow: () => 1000,
+    navalOperation: {
+      stage: 'sailing',
+      startedAt: 0,
+      targetLabel: 'missing',
+      transportLabel: 'transport',
+      unitLabels: ['passenger'],
+      loadCoastCell: { i: 1, j: 1 },
+    },
+    units: [transport, passenger],
+  }
+  const military = new AIMilitary(ai, {})
+
+  assert.equal(military.handleActiveNavalOperation(), 1)
+  assert.equal(ai.navalOperation.stage, 'returning')
+  assert.deepEqual(moves, [[1, 1]])
+  assert.equal(military.handleActiveNavalOperation(), 1)
+  assert.equal(ai.navalOperation, null)
+  assert.equal(passenger.assault, false)
 })

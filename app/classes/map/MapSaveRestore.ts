@@ -25,6 +25,10 @@ type AIEnemyMemoryRuntime = {
   label: string
   lastSeenAt: number
   visible?: boolean
+  i: number
+  j: number
+  hitPoints?: number
+  totalHitPoints?: number
 }
 type AIThreatRuntime = {
   target: RuntimeEntity | null
@@ -40,6 +44,16 @@ type AIPlayerMemoryState = PlayerLike & {
   getNow(): number
   enemyUnitMemory: Map<string, AIEnemyMemoryRuntime>
   enemyBuildingMemory: Map<string, AIEnemyMemoryRuntime>
+  navalOperation: {
+    stage?: string
+    startedAt?: number
+    targetLabel?: string
+    transportLabel?: string
+    unitLabels?: string[]
+    landingCell?: { i: number; j: number } | null
+    loadShoreCell?: { i: number; j: number } | null
+    loadCoastCell?: { i: number; j: number } | null
+  } | null
   threatenedTargets: Map<string, AIThreatRuntime>
 }
 type RestoringMobileEntity = (UnitEntity | AnimalEntity) & {
@@ -71,7 +85,10 @@ function isRuntimeDestination(value: RuntimeEntity | RuntimeCell | null): value 
 
 // A saved reference is either a [i, j] grid coordinate, a [i, j, label] tuple (an
 // entity currently standing on a cell), or a bare label string (entity lookup).
-function getDest(val: SaveReference | RuntimeEntity | RuntimeCell | null | undefined, map: MapGenerationMap): RuntimeEntity | RuntimeCell | null {
+function getDest(
+  val: SaveReference | RuntimeEntity | RuntimeCell | null | undefined,
+  map: MapGenerationMap
+): RuntimeEntity | RuntimeCell | null {
   if (val) {
     if (Array.isArray(val)) {
       return val[2] ? getRuntimeEntityByLabel(map, val[2]) : map.grid[val[0]][val[1]]
@@ -97,12 +114,18 @@ function isBuildingEntity(entity: RuntimeEntity | null | undefined): entity is B
 
 // Saved references used for unit/building ownership links and AI memory always
 // encode an entity label, never a bare grid cell, so this narrows the lookup above.
-function getDestEntity(val: SaveReference | RuntimeEntity | RuntimeCell | null | undefined, map: MapGenerationMap): RuntimeEntity | null {
+function getDestEntity(
+  val: SaveReference | RuntimeEntity | RuntimeCell | null | undefined,
+  map: MapGenerationMap
+): RuntimeEntity | null {
   const dest = getDest(val, map)
   return isRuntimeDestination(dest) ? dest : null
 }
 
-function getDestUnit(val: SaveReference | RuntimeEntity | RuntimeCell | null | undefined, map: MapGenerationMap): UnitEntity | null {
+function getDestUnit(
+  val: SaveReference | RuntimeEntity | RuntimeCell | null | undefined,
+  map: MapGenerationMap
+): UnitEntity | null {
   const dest = getDestEntity(val, map)
   return isUnitEntity(dest) ? dest : null
 }
@@ -158,7 +181,11 @@ export function processUnit(unit: RestoringMobileEntity, context: MapGenerationM
   }
 }
 
-export function restoreTransportCargo(player: PlayerLike, savedUnits: SaveEntityState[], context: MapGenerationMap): void {
+export function restoreTransportCargo(
+  player: PlayerLike,
+  savedUnits: SaveEntityState[],
+  context: MapGenerationMap
+): void {
   for (let index = 0; index < player.units.length; index++) {
     const unit = player.units[index]
     const savedUnit = savedUnits[index]
@@ -249,6 +276,21 @@ export function restoreAIState(player: PlayerLike, savedPlayer: SavedPlayer, con
     aiPlayer.lastAttackWaveAt = now - Math.max(0, (state.savedAt ?? 0) - (state.lastAttackWaveAt ?? 0))
   }
 
+  const savedOperation = state.navalOperation
+  aiPlayer.navalOperation =
+    savedOperation?.stage && savedOperation.transportLabel
+      ? {
+          stage: savedOperation.stage,
+          startedAt: now - Math.max(0, savedOperation.startedAgo ?? 0),
+          targetLabel: savedOperation.targetLabel,
+          transportLabel: savedOperation.transportLabel,
+          unitLabels: savedOperation.unitLabels || [],
+          landingCell: savedOperation.landingCell,
+          loadShoreCell: savedOperation.loadShoreCell,
+          loadCoastCell: savedOperation.loadCoastCell,
+        }
+      : null
+
   const restoreMemories = (
     savedMemories: SavedEnemyMemoryState[] | undefined,
     memoryMap: Map<string, AIEnemyMemoryRuntime>
@@ -264,6 +306,16 @@ export function restoreAIState(player: PlayerLike, savedPlayer: SavedPlayer, con
       if (!memory) continue
       memory.lastSeenAt = now - Math.max(0, (savedMemory.lastSeenAgo as number) || 0)
       memory.visible = player.views.isVisible(instance.i, instance.j)
+      if (!memory.visible) {
+        if (!Number.isFinite(savedMemory.i) || !Number.isFinite(savedMemory.j)) {
+          memoryMap.delete(instance.label)
+          continue
+        }
+        memory.i = savedMemory.i as number
+        memory.j = savedMemory.j as number
+        memory.hitPoints = savedMemory.hitPoints
+        memory.totalHitPoints = savedMemory.totalHitPoints
+      }
       if (instance.family === FAMILY_TYPES.building) player.foundedEnemyBuildings?.add(instance)
       if (instance.family === FAMILY_TYPES.unit) player.foundedEnemyUnits?.add(instance)
     }

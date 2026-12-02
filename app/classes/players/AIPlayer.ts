@@ -198,7 +198,7 @@ export class AI extends Player {
         memory.hitPoints = enemy.hitPoints
         memory.totalHitPoints = enemy.totalHitPoints
         memory.lastSeenAt = now
-      } else if (now - memory.lastSeenAt > 90000) {
+      } else if (memoryMap === this.enemyUnitMemory && now - memory.lastSeenAt > 90000) {
         memoryMap.delete(label)
         continue
       }
@@ -238,7 +238,7 @@ export class AI extends Player {
       count: (existing?.count || 0) + 1,
     })
 
-    if (attacker.owner && this.isEnemy(attacker.owner)) {
+    if (attacker.owner && this.isEnemy(attacker.owner) && this.views.isVisible(attacker.i, attacker.j)) {
       this.rememberEnemy(attacker)
     }
 
@@ -289,7 +289,8 @@ export class AI extends Player {
         candidate === target ||
         candidate.isDead ||
         candidate.isDestroyed ||
-        (candidate.hitPoints ?? 0) <= 0
+        (candidate.hitPoints ?? 0) <= 0 ||
+        !this.views.isVisible(candidate.i, candidate.j)
       ) {
         return false
       }
@@ -489,7 +490,12 @@ export class AI extends Player {
               : 10
 
       const nearbyMilitary = waitingMilitary
-        .filter((unit: AIEntityLike) => unit.label && !assignedMilitary.has(unit.label))
+        .filter(
+          (unit: AIEntityLike) =>
+            unit.label &&
+            !assignedMilitary.has(unit.label) &&
+            Math.abs(unit.i - threat.target.i) + Math.abs(unit.j - threat.target.j) <= responseRadius
+        )
         .sort(
           (a: AIEntityLike, b: AIEntityLike) =>
             Math.abs(a.i - threat.target.i) +
@@ -654,7 +660,7 @@ export class AI extends Player {
   getStrategySnapshot(state: StrategySnapshotState): AIStrategySnapshot {
     return {
       map: state.map,
-      otherPlayers: this.enemyPlayers(),
+      knownEnemyPositions: this.getEnemyMemories().map(memory => ({ i: memory.i, j: memory.j })),
       villagers: state.villagers,
       maxVillagers: state.maxVillagers,
       towncenters: this.buildingsByTypes([BUILDING_TYPES.townCenter]),

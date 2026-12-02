@@ -4,7 +4,7 @@ const path = require('node:path')
 const test = require('node:test')
 const babel = require('@babel/core')
 
-function loadAIEconomy() {
+function loadAIEconomy(libOverrides = {}) {
   const filename = path.join(__dirname, '../app/ai/AIEconomy.ts')
   const source = fs.readFileSync(filename, 'utf8')
   const { code } = babel.transformSync(source, {
@@ -62,6 +62,7 @@ function loadAIEconomy() {
         getGaiaAnimals: gaia => gaia?.animals ?? gaia?.units ?? [],
         getInstancePath: (unit, i, j) => (unit.reachableCells?.has(`${i}:${j}`) ? [{ i, j }] : []),
         instancesDistance: () => 100,
+        ...libOverrides,
       }
     }
     return require(request)
@@ -69,6 +70,18 @@ function loadAIEconomy() {
   new Function('module', 'exports', 'require', code)(module, module.exports, localRequire)
   return { AIEconomy: module.exports.AIEconomy, constants }
 }
+
+test('resource safety uses the last known enemy position, not its hidden live position', () => {
+  const { AIEconomy } = loadAIEconomy({
+    instancesDistance: (a, b) => Math.abs(a.i - b.i) + Math.abs(a.j - b.j),
+  })
+  const hiddenEnemy = { i: 40, j: 40 }
+  const memory = { i: 2, j: 2, instance: hiddenEnemy, visible: false }
+  const economy = new AIEconomy({ getEnemyMemories: () => [memory] })
+
+  assert.equal(economy.isLocationSafe({ i: 3, j: 3 }), false)
+  assert.equal(economy.isLocationSafe({ i: 40, j: 40 }), true)
+})
 
 test('moves excess live hunters to berries when hunting occupies every food slot', () => {
   const { AIEconomy, constants } = loadAIEconomy()

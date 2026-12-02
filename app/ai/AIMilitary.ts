@@ -16,7 +16,6 @@ import type {
   AIDifficultyConfig,
   AIEntityConfig,
   AIEntityLike,
-  AIEnemyPlayerLike,
   AIGridPosition,
   AIMemoryLike,
   AIMilitaryActionOptions,
@@ -31,6 +30,7 @@ type LoadPlan = {
 type AIMilitaryStrategyLike = {
   difficultyConfig: AIDifficultyConfig
   needsNavalTransport(militaryCount?: number): boolean
+  areLandConnected?(a: AIGridPosition, b: AIGridPosition): boolean
 }
 
 type DefenseTargetCandidate = {
@@ -158,16 +158,25 @@ export class AIMilitary {
 
   estimateLocalThreat(target: AIGridPosition): number {
     const freshUnits = this.ai.getEnemyMemories({ family: FAMILY_TYPES.unit, freshWithin: 20000 })
-    const freshBuildings = this.ai.getEnemyMemories({ family: FAMILY_TYPES.building, freshWithin: 30000 })
+    const freshBuildings = this.ai.getEnemyMemories({ family: FAMILY_TYPES.building })
     let threat = 0
 
     for (const memory of freshUnits) {
+      if (!memory.visible) continue
       const dist = Math.abs(memory.i - target.i) + Math.abs(memory.j - target.j)
       if (dist <= 8) threat += this.getCombatPower(memory.instance) * (1 - dist / 12)
     }
     for (const memory of freshBuildings) {
       const dist = Math.abs(memory.i - target.i) + Math.abs(memory.j - target.j)
-      if (dist <= 8) threat += this.getCombatPower(memory.instance) * (1 - dist / 14)
+      if (dist <= 8) {
+        threat +=
+          this.getCombatPower({
+            ...memory.instance,
+            hitPoints: memory.hitPoints,
+            totalHitPoints: memory.totalHitPoints,
+          } as AIEntityLike) *
+          (1 - dist / 14)
+      }
     }
 
     return Math.max(0, threat)
@@ -182,21 +191,28 @@ export class AIMilitary {
     const target = memory.instance
     if (!target || target.isDead || target.isDestroyed) return -Infinity
 
-    const travelCost = armyCenter ? (Math.abs(target.i - armyCenter.i) + Math.abs(target.j - armyCenter.j)) / 4 : 0
+    const travelCost = armyCenter ? (Math.abs(memory.i - armyCenter.i) + Math.abs(memory.j - armyCenter.j)) / 4 : 0
     const freshnessPenalty = memory.visible ? 0 : Math.min(6, (this.ai.getNow() - memory.lastSeenAt) / 4000)
-    const localThreat = this.estimateLocalThreat(target) / 8
-    const hpRatio = target.totalHitPoints ? (target.hitPoints || 0) / target.totalHitPoints : 1
+    const localThreat = this.estimateLocalThreat(memory) / 8
+    const hpRatio = memory.totalHitPoints ? (memory.hitPoints || 0) / memory.totalHitPoints : 1
     const finishBonus = 1 - hpRatio
     const baseValue = BASE_TARGET_VALUE_BY_TYPE[target.type] || (target.family === FAMILY_TYPES.building ? 6 : 5)
 
     return baseValue + finishBonus * 3 - travelCost - localThreat - freshnessPenalty
   }
 
-  getBestEnemyTarget(units: AIEntityLike[] = []): AIEntityLike | null {
+  getBestEnemyTarget(units: AIEntityLike[] = [], landOnly = false): AIEntityLike | null {
     const armyCenter = this.getArmyCenter(units)
-    const candidates = this.ai
-      .getEnemyMemories({ freshWithin: 45000 })
-      .filter((memory: AIMemoryLike) => (memory.instance?.hitPoints || 0) > 0)
+    const home = this.ai.getHomeAnchor()
+    const candidates = [
+      ...this.ai.getEnemyMemories({ family: FAMILY_TYPES.unit, freshWithin: 45000 }),
+      ...this.ai.getEnemyMemories({ family: FAMILY_TYPES.building }),
+    ].filter(
+      (memory: AIMemoryLike) =>
+        (memory.instance?.hitPoints || 0) > 0 &&
+        (memory.visible || memory.family === FAMILY_TYPES.building) &&
+        (!landOnly || !home || (this.strategy.areLandConnected?.(home, memory) ?? true))
+    )
 
     if (candidates.length) {
       return (
@@ -209,23 +225,14 @@ export class AIMilitary {
       )
     }
 
-    const enemyPlayers = this.ai.enemyPlayers()
-    return (
-      enemyPlayers
-        .flatMap((player: AIEnemyPlayerLike) => player.buildings)
-        .find((b: AIBuildingLike) => b.type === BUILDING_TYPES.townCenter && (b.hitPoints || 0) > 0 && !b.isDead) ||
-      enemyPlayers
-        .flatMap((player: AIEnemyPlayerLike) => player.buildings)
-        .find((b: AIBuildingLike) => (b.hitPoints || 0) > 0 && !b.isDead) ||
-      null
-    )
+    return null
   }
 
   getDefenseTargets(): AIDefenseTarget[] {
     const { ai } = this
     const memories = ai
       .getEnemyMemories({ family: FAMILY_TYPES.unit, freshWithin: 15000 })
-      .filter((memory: AIMemoryLike) => memory.visible || ai.getNow() - memory.lastSeenAt <= 6000)
+      .filter((memory: AIMemoryLike) => memory.visible)
 
     const protectedTargets = [...ai.units.filter((u: AIEntityLike) => u.type === UNIT_TYPES.villager), ...ai.buildings]
     return memories
@@ -324,7 +331,21 @@ export class AIMilitary {
   }
 
   getLandingTarget(): AIEntityLike | null {
-    return this.getBestEnemyTarget() || null
+    const home = this.ai.getHomeAnchor()
+    if (!home || !this.strategy.areLandConnected) return null
+    const candidates = this.ai
+      .getEnemyMemories({ family: FAMILY_TYPES.building })
+      .filter(
+        (memory: AIMemoryLike) =>
+          memory.instance &&
+          !memory.instance.isDead &&
+          !memory.instance.isDestroyed &&
+          !this.strategy.areLandConnected?.(home, memory)
+      )
+    candidates.sort(
+      (a: AIMemoryLike, b: AIMemoryLike) => this.scoreEnemyTarget(b, home) - this.scoreEnemyTarget(a, home)
+    )
+    return candidates[0]?.instance || null
   }
 
   hasLandingRoom(cell: RuntimeCell | null): boolean {
@@ -395,13 +416,37 @@ export class AIMilitary {
     if (!keepAssault) {
       for (const label of operation.unitLabels || []) {
         const unit = this.getUnitByLabel(label)
-        if (unit && !unit.loadedInTransport) unit.assault = false
+        if (unit && !unit.loadedInTransport) {
+          unit.assault = false
+          if (unit.action === ACTION_TYPES.loadTransport) unit.stop?.()
+        }
       }
     }
     this.ai.navalOperation = null
     this.ai.lastNavalOperationEndedAt = this.ai.getNow()
     this.ai.lastNavalOperationFailure = reason
     if (debug && reason) console.log('Naval operation ended:', reason)
+  }
+
+  returnNavalCargoHome(transport: AIEntityLike, debug = false): boolean {
+    const operation = this.ai.navalOperation
+    const coast =
+      operation?.loadCoastCell && this.ai.context.map.grid[operation.loadCoastCell.i]?.[operation.loadCoastCell.j]
+    if (!operation || !coast) return false
+    if (operation.stage === 'loading') {
+      for (const label of operation.unitLabels || []) {
+        const unit = this.getUnitByLabel(label)
+        if (unit && !unit.loadedInTransport) {
+          unit.assault = false
+          if (unit.action === ACTION_TYPES.loadTransport) unit.stop?.()
+        }
+      }
+    }
+    operation.stage = 'returning'
+    operation.startedAt = this.ai.getNow()
+    transport.sendTo?.(coast)
+    if (debug) console.log('Returning remaining naval cargo home')
+    return true
   }
 
   handleActiveNavalOperation(debug = false): number {
@@ -416,10 +461,42 @@ export class AIMilitary {
           .find((memory: AIMemoryLike) => memory.label === operation.targetLabel)?.instance
       : this.getLandingTarget()
 
-    if (!transport || !target || now - (operation.startedAt || 0) > NAVAL_OPERATION_TIMEOUT_MS) {
-      this.clearNavalOperation('lost transport/target or timeout', debug)
+    if (!transport) {
+      this.clearNavalOperation('lost transport', debug)
       return 0
     }
+    if (operation.stage !== 'returning' && (!target || now - (operation.startedAt || 0) > NAVAL_OPERATION_TIMEOUT_MS)) {
+      if (getTransportLoad(transport) > 0 && this.returnNavalCargoHome(transport, debug)) return 1
+      this.clearNavalOperation('lost target or timeout', debug)
+      return 0
+    }
+
+    if (operation.stage === 'returning') {
+      const coast =
+        operation.loadCoastCell && this.ai.context.map.grid[operation.loadCoastCell.i]?.[operation.loadCoastCell.j]
+      if (!coast) return 0
+      if (transport.i !== coast.i || transport.j !== coast.j) {
+        if (transport.inactif && !transport.path?.length) transport.sendTo?.(coast)
+        return 0
+      }
+      const cargo = [...(transport.transportedUnits || [])]
+      const unloaded = unloadTransport(transport)
+      for (const unit of cargo) {
+        if (unit && !unit.loadedInTransport) unit.assault = false
+      }
+      if (!transport.transportedUnits?.some(unit => unit && !unit.isDead && !unit.isDestroyed)) {
+        this.clearNavalOperation('returned cargo home', debug, { keepAssault: true })
+      } else if (!unloaded) {
+        const alternate = operation.loadShoreCell && this.findLandingCell(transport, operation.loadShoreCell)
+        if (alternate && (alternate.i !== coast.i || alternate.j !== coast.j)) {
+          operation.loadCoastCell = { i: alternate.i, j: alternate.j }
+          transport.sendTo?.(alternate)
+        }
+      }
+      return unloaded ? 1 : 0
+    }
+
+    if (!target) return 0
 
     const cargoLoad = getTransportLoad(transport)
     const units = (operation.unitLabels || [])
@@ -459,6 +536,7 @@ export class AIMilitary {
       if (allLoaded || enoughLoaded || waitedLongEnough) {
         const landingCell = this.findLandingCell(transport, target)
         if (!landingCell) {
+          if (cargoLoad > 0 && this.returnNavalCargoHome(transport, debug)) return 1
           this.clearNavalOperation('no landing cell', debug)
           return 0
         }
@@ -475,6 +553,7 @@ export class AIMilitary {
       const landingCell =
         operation.landingCell && this.ai.context.map.grid[operation.landingCell.i]?.[operation.landingCell.j]
       if (!landingCell) {
+        if (getTransportLoad(transport) > 0 && this.returnNavalCargoHome(transport, debug)) return 1
         this.clearNavalOperation('landing cell disappeared', debug)
         return 0
       }
@@ -485,18 +564,29 @@ export class AIMilitary {
 
       const cargo = [...(transport.transportedUnits || [])]
       const unloaded = unloadTransport(transport)
-      if (!unloaded) return 0
-      operation.stage = 'assault'
       for (const unit of cargo) {
         if (unit && !unit.loadedInTransport && !unit.isDead && !unit.isDestroyed) {
           unit.assault = true
           unit.sendTo?.(target, ACTION_TYPES.attack)
         }
       }
-      this.ai.lastAttackWaveAt = now
-      this.clearNavalOperation('unloaded assault', debug, { keepAssault: true })
-      this.ai.lastNavalOperationFailure = null
-      return 1
+      if (unloaded) {
+        this.ai.lastAttackWaveAt = now
+        operation.startedAt = now
+      }
+      if (!transport.transportedUnits?.some(unit => unit && !unit.isDead && !unit.isDestroyed)) {
+        this.clearNavalOperation('unloaded assault', debug, { keepAssault: true })
+        this.ai.lastNavalOperationFailure = null
+      } else {
+        const alternate = this.findLandingCell(transport, target as AIEntityLike)
+        if (alternate && (alternate.i !== landingCell.i || alternate.j !== landingCell.j)) {
+          operation.landingCell = { i: alternate.i, j: alternate.j }
+          transport.sendTo?.(alternate)
+        } else if (!alternate) {
+          this.returnNavalCargoHome(transport, debug)
+        }
+      }
+      return unloaded ? 1 : 0
     }
 
     this.clearNavalOperation('unknown stage', debug)
@@ -508,6 +598,7 @@ export class AIMilitary {
     if (ai.navalOperation) return 0
     if (ai.getNow() - (ai.lastNavalOperationEndedAt || -Infinity) < NAVAL_OPERATION_RETRY_MS) return 0
     if (!ai.strategy.needsNavalTransport(availableMilitary.length)) return 0
+    if (this.getBestEnemyTarget(availableMilitary, true)) return 0
 
     const transport = this.getTransportCandidates().find(
       (candidate: AIEntityLike) => candidate.inactif && getTransportLoad(candidate) === 0
@@ -580,12 +671,17 @@ export class AIMilitary {
         const requiredDefensePower = this.getDefenseResponsePower(urgentThreat)
         const defenders: AIEntityLike[] = []
         let defenderPower = 0
-        const candidates = availableMilitary.sort(
-          (a, b) =>
-            Math.abs(a.i - urgentThreat.i) +
-            Math.abs(a.j - urgentThreat.j) -
-            (Math.abs(b.i - urgentThreat.i) + Math.abs(b.j - urgentThreat.j))
-        )
+        const homeThreatRadius = difficultyConfig.homeThreatRadius || 15
+        const candidates = availableMilitary
+          .filter(
+            soldier => Math.abs(soldier.i - urgentThreat.i) + Math.abs(soldier.j - urgentThreat.j) <= homeThreatRadius
+          )
+          .sort(
+            (a, b) =>
+              Math.abs(a.i - urgentThreat.i) +
+              Math.abs(a.j - urgentThreat.j) -
+              (Math.abs(b.i - urgentThreat.i) + Math.abs(b.j - urgentThreat.j))
+          )
         for (const soldier of candidates) {
           defenders.push(soldier)
           defenderPower += this.getCombatPower(soldier)
@@ -598,12 +694,17 @@ export class AIMilitary {
           }
         }
         if (debug) console.log('Enemy pressure near economy, sending local defenders:', defenders.length)
-        this.sendToAttack(defenders, urgentThreat, debug)
-        actions++
+        if (defenders.length) {
+          this.sendToAttack(defenders, urgentThreat, debug)
+          actions++
+        }
       }
     }
 
-    if (ai.navalOperation || ai.strategy.needsNavalTransport(availableMilitary.length)) {
+    if (
+      ai.navalOperation ||
+      (ai.strategy.needsNavalTransport(availableMilitary.length) && !this.getBestEnemyTarget(availableMilitary, true))
+    ) {
       return actions
     }
 
@@ -617,10 +718,14 @@ export class AIMilitary {
     ) {
       const raidTarget =
         ai
-          .getFreshEnemyInstances?.({ family: FAMILY_TYPES.unit, freshWithin: 25000 })
+          .getFreshEnemyInstances?.({ family: FAMILY_TYPES.unit, freshWithin: 25000, visibleOnly: true })
           ?.find(
-            (u: AIEntityLike) => (u.hitPoints || 0) > 0 && u.type === UNIT_TYPES.villager && ai.isEnemy(u.owner)
-          ) || this.getBestEnemyTarget(availableMilitary)
+            (u: AIEntityLike) =>
+              (u.hitPoints || 0) > 0 &&
+              u.type === UNIT_TYPES.villager &&
+              ai.isEnemy(u.owner) &&
+              (!ai.getHomeAnchor() || (this.strategy.areLandConnected?.(ai.getHomeAnchor()!, u) ?? true))
+          ) || this.getBestEnemyTarget(availableMilitary, true)
       const raidParty = availableMilitary.slice(0, raidSize)
       const raidPower = this.getGroupCombatPower(raidParty)
       const targetDefensePower = this.estimateTargetDefensePower(raidTarget)
@@ -647,7 +752,7 @@ export class AIMilitary {
     ) {
       const { attackers } = this.splitAttackForce(availableMilitary, minAttackForce)
       if (attackers.length >= minAttackers) {
-        const target = this.getBestEnemyTarget(attackers)
+        const target = this.getBestEnemyTarget(attackers, true)
         if (debug)
           console.log(
             `Launching attack wave! ${attackers.length} attackers, ${availableMilitary.length - attackers.length} defenders held home. Target:`,
@@ -668,7 +773,7 @@ export class AIMilitary {
       ai.getEnemyMemories({ family: FAMILY_TYPES.building, freshWithin: 45000 }).length &&
       ai.getNow() - (ai.lastAttackWaveAt || 0) >= regroupCooldownMs
     ) {
-      const target = this.getBestEnemyTarget(inactifMilitary)
+      const target = this.getBestEnemyTarget(inactifMilitary, true)
       const reinforcingActiveAssault = this.hasActiveAssault()
       const canRejoinAttack = reinforcingActiveAssault
         ? this.canCommitToTarget(inactifMilitary, target, 0.45, 0.9)

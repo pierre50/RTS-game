@@ -54,6 +54,16 @@ type SerializablePlayer = PlayerLike & {
   getNow?: () => number
   hasBuilt?: string[]
   lastAttackWaveAt?: number
+  navalOperation?: {
+    stage?: string
+    startedAt?: number
+    targetLabel?: string
+    transportLabel?: string
+    unitLabels?: string[]
+    landingCell?: GridPoint | null
+    loadShoreCell?: GridPoint | null
+    loadCoastCell?: GridPoint | null
+  } | null
   phase?: string
   population?: number
   populationMax?: number
@@ -64,6 +74,10 @@ type ThreatMemory = {
   instance?: { label?: string } | null
   label?: string
   lastSeenAt?: number
+  i?: number
+  j?: number
+  hitPoints?: number
+  totalHitPoints?: number
 }
 type ThreatTargetMemory = {
   attacker?: { label?: string } | null
@@ -255,6 +269,10 @@ function playerData(player: SerializablePlayer) {
     const serializeMemory = (memory: ThreatMemory) => ({
       instance: memory.instance?.label || memory.label || null,
       lastSeenAgo: Math.max(0, savedAt - (memory.lastSeenAt ?? savedAt)),
+      i: memory.i,
+      j: memory.j,
+      hitPoints: memory.hitPoints,
+      totalHitPoints: memory.totalHitPoints,
     })
 
     data.aiState = {
@@ -266,6 +284,18 @@ function playerData(player: SerializablePlayer) {
           : null,
       enemyUnits: [...(player.enemyUnitMemory?.values?.() || [])].map(serializeMemory),
       enemyBuildings: [...(player.enemyBuildingMemory?.values?.() || [])].map(serializeMemory),
+      navalOperation: player.navalOperation
+        ? {
+            stage: player.navalOperation.stage,
+            startedAgo: Math.max(0, savedAt - (player.navalOperation.startedAt ?? savedAt)),
+            targetLabel: player.navalOperation.targetLabel,
+            transportLabel: player.navalOperation.transportLabel,
+            unitLabels: player.navalOperation.unitLabels,
+            landingCell: player.navalOperation.landingCell,
+            loadShoreCell: player.navalOperation.loadShoreCell,
+            loadCoastCell: player.navalOperation.loadCoastCell,
+          }
+        : null,
       threatenedTargets: [...(player.threatenedTargets?.values() || [])].map(threat => ({
         target: threat.target?.label || null,
         attacker: threat.attacker?.label || null,

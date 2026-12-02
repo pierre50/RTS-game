@@ -79,6 +79,21 @@ export type SavedThreatState = {
 export type SavedEnemyMemoryState = {
   instance?: SaveReference | null
   lastSeenAgo?: number
+  i?: number
+  j?: number
+  hitPoints?: number
+  totalHitPoints?: number
+}
+
+export type SavedNavalOperationState = {
+  stage?: string
+  startedAgo?: number
+  targetLabel?: string
+  transportLabel?: string
+  unitLabels?: string[]
+  landingCell?: { i: number; j: number } | null
+  loadShoreCell?: { i: number; j: number } | null
+  loadCoastCell?: { i: number; j: number } | null
 }
 
 export type SavedAIState = {
@@ -88,6 +103,7 @@ export type SavedAIState = {
   savedAt?: number
   enemyUnits?: SavedEnemyMemoryState[]
   enemyBuildings?: SavedEnemyMemoryState[]
+  navalOperation?: SavedNavalOperationState | null
   threatenedTargets?: SavedThreatState[]
 }
 
