@@ -110,7 +110,9 @@ test('woodcutter delivers a full load before taking more wood', () => {
     setTextures: () => {},
     sendToDelivery: () => calls.push('deliver'),
     sprite: {},
-    startInterval: callback => { gatherTick = callback },
+    startInterval: callback => {
+      gatherTick = callback
+    },
     updateInterfaceLoading: () => {},
     work: 'woodcutter',
   }
@@ -122,6 +124,117 @@ test('woodcutter delivers a full load before taking more wood', () => {
   gatherTick()
   assert.deepEqual(calls, ['deliver'])
   assert.equal(tree.quantity, 19)
+})
+
+test('woodcutter plays its work sound while chopping and gathering nearby', () => {
+  const playedSounds = []
+  const tree = {
+    family: 'resource',
+    hitPoints: 1,
+    quantity: 5,
+    selected: false,
+    setCuttedTreeTexture: () => {},
+  }
+  let gatherTick
+  let audible = true
+  const { UnitActions } = loadModule('app/classes/unit/UnitActions.ts', {
+    'pixi.js': { Assets: { cache: { get: () => null } } },
+    '../../constants': {
+      ...constants,
+      FAMILY_TYPES: { ...constants.FAMILY_TYPES, resource: 'resource' },
+      LOADING_FOOD_TYPES: [],
+      LOADING_TYPES: { wood: 'wood' },
+      SHEET_TYPES: { action: 'action' },
+      SOUND_CUES: { villager: { chopWood: 'default-chop' } },
+      TYPE_ACTION: {},
+    },
+    '../../lib': { playSoundCue: sound => playedSounds.push(sound) },
+    '../Projectile': { Projectile: class {} },
+    '../../lib/buildings/towers': {},
+  })
+  const unit = {
+    context: { controls: { instanceIsAudible: () => audible } },
+    dest: tree,
+    gatheringRate: { woodcutter: 1 },
+    getActionCondition: () => true,
+    loading: 0,
+    loadingMax: { wood: 3 },
+    loadingType: 'wood',
+    setTextures: () => {},
+    sounds: { work: { chopWood: 'custom-chop' } },
+    sprite: {},
+    startInterval: callback => {
+      gatherTick = callback
+    },
+    updateInterfaceLoading: () => {},
+    work: 'woodcutter',
+  }
+
+  new UnitActions(unit).getAction(constants.ACTION_TYPES.chopwood)
+  gatherTick()
+  assert.equal(tree.hitPoints, 0)
+  unit.sounds = undefined
+  gatherTick()
+  assert.equal(unit.loading, 1)
+  audible = false
+  gatherTick()
+  assert.deepEqual(playedSounds, ['custom-chop', 'default-chop'])
+  audible = true
+  unit.loading = 3
+  gatherTick()
+  assert.deepEqual(playedSounds, ['custom-chop', 'default-chop'])
+})
+
+test('hunter plays the spear sound only when launching at a valid target', () => {
+  const playedSounds = []
+  const projectiles = []
+  const animal = { family: 'animal', isDead: false }
+  let spearFrame
+  let validTarget = true
+  const map = { addChild: projectile => projectiles.push(projectile) }
+  const { UnitActions } = loadModule('app/classes/unit/UnitActions.ts', {
+    'pixi.js': { Assets: { cache: { get: () => null } } },
+    '../../constants': {
+      ...constants,
+      LOADING_FOOD_TYPES: [],
+      LOADING_TYPES: {},
+      SHEET_TYPES: { action: 'action' },
+      SOUND_CUES: { villager: { throwSpear: 'arrow-shot' } },
+      TYPE_ACTION: {},
+    },
+    '../../lib': {
+      onSpriteLoopAtFrame: (_sprite, _frame, callback) => {
+        spearFrame = callback
+      },
+      playSoundCue: sound => playedSounds.push(sound),
+    },
+    '../Projectile': {
+      Projectile: class {
+        constructor(options) {
+          this.options = options
+        }
+      },
+    },
+    '../../lib/buildings/towers': {},
+  })
+  const unit = {
+    context: { controls: { instanceIsAudible: () => true }, map },
+    dest: animal,
+    getActionCondition: () => validTarget,
+    realDest: { x: 1, y: 1 },
+    setTextures: () => {},
+    sounds: { work: { throwSpear: 'custom-spear' } },
+    sprite: {},
+  }
+
+  new UnitActions(unit).getAction(constants.ACTION_TYPES.hunt)
+  spearFrame()
+  assert.deepEqual(playedSounds, ['custom-spear'])
+  assert.equal(projectiles.length, 1)
+  validTarget = false
+  spearFrame()
+  assert.deepEqual(playedSounds, ['custom-spear'])
+  assert.equal(projectiles.length, 1)
 })
 
 test('switching a recolored sprite back to blue clears its color filter', () => {

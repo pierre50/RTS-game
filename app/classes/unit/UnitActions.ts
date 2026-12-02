@@ -468,6 +468,7 @@ export class UnitActions {
               return
             }
             if (!dest) return
+            this.playSound(this.getWorkSound('chopWood', SOUND_CUES.villager.chopWood))
             if ((dest.hitPoints ?? 0) > 0) {
               dest.hitPoints = Math.max((dest.hitPoints ?? 0) - 1, 0)
               if (dest.selected) {
@@ -734,6 +735,7 @@ export class UnitActions {
           onSpriteLoopAtFrame(unit.sprite, 6, () => {
             const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
             if (!dest || !unit.getActionCondition?.(dest) || !unit.realDest || !map) return
+            this.playSound(this.getWorkSound('throwSpear', SOUND_CUES.villager.throwSpear))
             const projectile = new Projectile(
               {
                 owner: unit,
