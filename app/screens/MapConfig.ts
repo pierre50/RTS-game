@@ -84,7 +84,7 @@ export default class MapConfig {
     const content = document.createElement('div')
 
     const layout = document.createElement('div')
-    layout.className = 'lobby-layout'
+    layout.className = 'lobby-layout lobby-layout--game-config'
 
     // ── Left column: player table ──
     const leftCol = document.createElement('div')

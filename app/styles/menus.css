@@ -140,6 +140,10 @@
   width: min(1120px, calc(100vw - 112px));
 }
 
+.lobby-layout--game-config .player-table {
+  overflow-x: clip;
+}
+
 .lobby-layout--wide {
   width: min(96vw, 1180px);
 }
@@ -391,6 +395,10 @@
     grid-template-columns: 1fr;
     gap: var(--ui-gap-18);
     width: min(100%, 720px);
+  }
+
+  .lobby-layout--game-config .player-table {
+    overflow-x: auto;
   }
 
   .player-table-header,
