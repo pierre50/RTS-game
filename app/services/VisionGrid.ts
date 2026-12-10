@@ -33,11 +33,14 @@ export class VisionGrid {
     this.knownOccupants = new Map()
     this.onViewed = onViewed
 
-    for (let i = 0; i < this.stride; i++) {
-      for (let j = 0; j < this.stride; j++) {
+    if (revealTerrain) this.explored.fill(1)
+    for (let i = 0; i < Math.min(savedViews.length, this.stride); i++) {
+      const row = savedViews[i]
+      if (!row) continue
+      for (let j = 0; j < Math.min(row.length, this.stride); j++) {
         const saved = savedViews?.[i]?.[j]
         const index = this.index(i, j)
-        if (revealTerrain || saved?.viewed) this.explored[index] = 1
+        if (saved?.viewed) this.explored[index] = 1
         if (saved?.viewBy?.length) {
           const viewers = new Set<VisionViewerRef>(saved.viewBy)
           this.visibleBy.set(index, viewers)
@@ -143,13 +146,17 @@ export class VisionGrid {
     return Array.from({ length: this.stride }, (_, i) =>
       Array.from({ length: this.stride }, (_, j) => {
         const out: SerializedViewCell = {}
-        if (this.isViewed(i, j)) out.viewed = true
-        const viewBy = [...this.getViewers(i, j)]
-          .map(instance =>
-            instance && typeof instance === 'object' && 'label' in instance ? instance.label : instance
-          )
-          .filter(Boolean)
-        if (viewBy.length) out.viewBy = viewBy
+        const index = this.index(i, j)
+        if (this.explored[index] === 1) out.viewed = true
+        const viewers = this.visibleBy.get(index)
+        if (viewers?.size) {
+          const viewBy = [...viewers]
+            .map(instance =>
+              instance && typeof instance === 'object' && 'label' in instance ? instance.label : instance
+            )
+            .filter(Boolean)
+          if (viewBy.length) out.viewBy = viewBy
+        }
         return out
       })
     )

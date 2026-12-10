@@ -8,6 +8,8 @@ type PathCell = {
   _h?: number
   _prev?: PathCell | null
   _ps?: number
+  _openStamp?: number
+  _closedStamp?: number
   category?: string
   i: number
   j: number
@@ -16,74 +18,48 @@ type PathCell = {
 }
 
 type PathGrid<TCell extends PathCell = PathCell> = Array<Array<TCell | undefined> | undefined>
-type HeapEntry = [number, PathCell]
+const heapNodes: PathCell[] = []
+const heapScores: number[] = []
 
-function getNeighbourCells(
-  startX: number,
-  startY: number,
-  grid: PathGrid,
-  dist: number,
-  callback?: (cell: PathCell) => boolean | void
-): PathCell[] {
-  const result: PathCell[] = []
-  const startCell = grid[startX]?.[startY]
-  if (dist === 0) {
-    if (startCell && (!callback || callback(startCell))) result.push(startCell)
-    return result
-  }
-
-  for (let dx = -dist; dx <= dist; dx++) {
-    const x = startX + dx
-    const row = grid[x]
-    if (!row) continue
-
-    for (let dy = -dist; dy <= dist; dy++) {
-      if (dx === 0 && dy === 0) continue
-      const y = startY + dy
-      const cell = row[y]
-      if (!cell) continue
-
-      if (!callback || callback(cell)) result.push(cell)
-    }
-  }
-
-  return result
-}
-
-function heapPush(heapData: HeapEntry[], f: number, node: PathCell): void {
-  heapData.push([f, node])
-  let i = heapData.length - 1
+function heapPush(f: number, node: PathCell): void {
+  let i = heapNodes.length
+  heapNodes.push(node)
+  heapScores.push(f)
   while (i > 0) {
     const parent = (i - 1) >> 1
-    if (heapData[parent][0] <= heapData[i][0]) break
-    ;[heapData[parent], heapData[i]] = [heapData[i], heapData[parent]]
+    if (heapScores[parent] <= f) break
+    heapNodes[i] = heapNodes[parent]
+    heapScores[i] = heapScores[parent]
     i = parent
   }
+  heapNodes[i] = node
+  heapScores[i] = f
 }
 
-function heapPop(heapData: HeapEntry[]): HeapEntry {
-  const top = heapData[0]
-  const last = heapData.pop()
-  if (heapData.length > 0 && last) {
-    heapData[0] = last
+function heapPop(): PathCell {
+  const top = heapNodes[0]
+  const last = heapNodes.pop()!
+  const lastScore = heapScores.pop()!
+  if (heapNodes.length) {
     let i = 0
+    heapNodes[0] = last
+    heapScores[0] = lastScore
     while (true) {
       const l = 2 * i + 1
-      const r = 2 * i + 2
+      const r = l + 1
       let s = i
-      if (l < heapData.length && heapData[l][0] < heapData[s][0]) s = l
-      if (r < heapData.length && heapData[r][0] < heapData[s][0]) s = r
+      if (l < heapNodes.length && heapScores[l] < heapScores[s]) s = l
+      if (r < heapNodes.length && heapScores[r] < heapScores[s]) s = r
       if (s === i) break
-      ;[heapData[s], heapData[i]] = [heapData[i], heapData[s]]
+      heapNodes[i] = heapNodes[s]
+      heapScores[i] = heapScores[s]
+      heapNodes[s] = last
+      heapScores[s] = lastScore
       i = s
     }
   }
   return top
 }
-
-const _heapData: HeapEntry[] = []
-const _openSet = new Set<PathCell>()
-const _closedSet = new Set<PathCell>()
 
 type PathInstance = {
   category?: string
@@ -108,93 +84,95 @@ export function findInstancePath<TCell extends PathCell>(
   map: PathMap<TCell>
 ): TCell[] {
   const startedAt = performance.now()
-  const maxZone = 10
   const end = map.grid[x]?.[y]
   const start = map.grid[instance.i]?.[instance.j]
   if (!start || !end) return []
-  const mapSize = map.size ?? map.grid.length - 1
-  const minX = Math.max(Math.min(start.i, end.i) - maxZone, 0)
-  const maxX = Math.min(Math.max(start.i, end.i) + maxZone, mapSize)
-  const minY = Math.max(Math.min(start.j, end.j) - maxZone, 0)
-  const maxY = Math.min(Math.max(start.j, end.j) + maxZone, mapSize)
+  const boat = instance.category === 'Boat'
+  const reachable = (cell?: PathCell): cell is PathCell =>
+    !!cell && !cell.solid && (boat ? cell.category === 'Water' || !!cell.waterBorder : cell.category !== 'Water')
 
-  const stamp = ++pathStamp
-  _heapData.length = 0
-  _openSet.clear()
-  _closedSet.clear()
+  try {
+    // The start is normally occupied by the moving unit.
+    if (start === end || !reachable(end)) return []
+    const mapSize = map.size ?? map.grid.length - 1
+    const minX = Math.max(Math.min(start.i, end.i) - 10, 0)
+    const maxX = Math.min(Math.max(start.i, end.i) + 10, mapSize)
+    const minY = Math.max(Math.min(start.j, end.j) - 10, 0)
+    const maxY = Math.min(Math.max(start.j, end.j) + 10, mapSize)
+    const stamp = ++pathStamp
 
-  function initCell(cell: PathCell): PathCell {
-    if (cell._ps !== stamp) {
+    function initCell(cell: PathCell): void {
+      if (cell._ps === stamp) return
       cell._ps = stamp
       cell._g = Infinity
       cell._h = 0
       cell._f = Infinity
       cell._prev = null
     }
-    return cell
-  }
 
-  function isCellReachable(cell?: PathCell): boolean {
-    if (!cell) return false
-    if (cell.solid) return false
-    const allowWaterCellCategory = instance.category === 'Boat'
-    return allowWaterCellCategory ? cell.category === 'Water' || Boolean(cell.waterBorder) : cell.category !== 'Water'
-  }
+    initCell(start)
+    initCell(end)
+    start._g = 0
+    start._h = instancesDistance(start, end)
+    start._f = start._h
+    start._openStamp = stamp
+    heapPush(start._f, start)
 
-  const startCell = initCell(start)
-  const endCell = initCell(end)
-
-  startCell._g = 0
-  startCell._h = instancesDistance(startCell, endCell)
-  startCell._f = startCell._h
-  heapPush(_heapData, startCell._f, startCell)
-  _openSet.add(startCell)
-
-  let path: TCell[] = []
-
-  while (_heapData.length > 0) {
-    const [pushedF, current] = heapPop(_heapData)
-    if (pushedF !== current._f || _closedSet.has(current)) continue
-
-    if (current === endCell) {
-      path = [endCell as TCell]
-      let temp = current
-      while (temp._prev) {
-        path.push(temp._prev as TCell)
-        temp = temp._prev
+    while (heapNodes.length) {
+      const pushedF = heapScores[0]
+      const current = heapPop()
+      if (pushedF !== current._f || current._closedStamp === stamp) continue
+      if (current === end) {
+        const path: TCell[] = []
+        let cell: PathCell = current
+        while (cell._prev) {
+          path.push(cell as TCell)
+          cell = cell._prev
+        }
+        return path
       }
-      break
-    }
+      current._openStamp = 0
+      current._closedStamp = stamp
 
-    _openSet.delete(current)
-    _closedSet.add(current)
-
-    getNeighbourCells(current.i, current.j, map.grid, 1, (neighbour: PathCell) => {
-      if (neighbour.i < minX || neighbour.i > maxX || neighbour.j < minY || neighbour.j > maxY) return
-      initCell(neighbour)
-      const validDiag =
-        !cellIsDiag(current, neighbour) ||
-        (isCellReachable(map.grid[current.i]?.[neighbour.j]) && isCellReachable(map.grid[neighbour.i]?.[current.j]))
-      if (!_closedSet.has(neighbour) && isCellReachable(neighbour) && validDiag) {
-        const tempG = (current._g ?? Infinity) + instancesDistance(neighbour, current)
-        if (!_openSet.has(neighbour)) {
-          neighbour._g = tempG
-          neighbour._h = instancesDistance(neighbour, endCell)
-          neighbour._f = neighbour._g + neighbour._h
-          neighbour._prev = current
-          _openSet.add(neighbour)
-          heapPush(_heapData, neighbour._f, neighbour)
-        } else if (tempG < (neighbour._g ?? Infinity)) {
-          neighbour._g = tempG
-          neighbour._f = neighbour._g + (neighbour._h ?? 0)
-          neighbour._prev = current
-          heapPush(_heapData, neighbour._f, neighbour)
+      // Preserve dx/dy order, costs and heap tie breaking: all affect routes.
+      for (let dx = -1; dx <= 1; dx++) {
+        const i = current.i + dx
+        if (i < minX || i > maxX) continue
+        const row = map.grid[i]
+        if (!row) continue
+        for (let dy = -1; dy <= 1; dy++) {
+          if (dx === 0 && dy === 0) continue
+          const j = current.j + dy
+          if (j < minY || j > maxY) continue
+          const neighbour = row[j]
+          if (!neighbour) continue
+          initCell(neighbour)
+          const validDiag =
+            !cellIsDiag(current, neighbour) ||
+            (reachable(map.grid[current.i]?.[neighbour.j]) && reachable(map.grid[neighbour.i]?.[current.j]))
+          if (neighbour._closedStamp === stamp || !reachable(neighbour) || !validDiag) continue
+          const tempG = (current._g ?? Infinity) + instancesDistance(neighbour, current)
+          if (neighbour._openStamp !== stamp) {
+            neighbour._g = tempG
+            neighbour._h = instancesDistance(neighbour, end)
+            neighbour._f = tempG + neighbour._h
+            neighbour._prev = current
+            neighbour._openStamp = stamp
+            heapPush(neighbour._f, neighbour)
+          } else if (tempG < (neighbour._g ?? Infinity)) {
+            neighbour._g = tempG
+            neighbour._f = tempG + (neighbour._h ?? 0)
+            neighbour._prev = current
+            heapPush(neighbour._f, neighbour)
+          }
         }
       }
-    })
+    }
+    return []
+  } finally {
+    // Release cells and their map even when a command finishes early or throws.
+    heapNodes.length = 0
+    heapScores.length = 0
+    map.context?.performance?.record('pathfinding', performance.now() - startedAt)
   }
-
-  path.pop()
-  map.context?.performance?.record('pathfinding', performance.now() - startedAt)
-  return [...path]
 }

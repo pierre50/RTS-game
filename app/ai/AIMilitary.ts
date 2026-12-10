@@ -1,3 +1,4 @@
+import { SpatialIndex } from '../lib/SpatialIndex'
 import { ACTION_TYPES, BUILDING_TYPES, FAMILY_TYPES, UNIT_TYPES } from '../constants'
 import {
   findLoadShoreCell,
@@ -235,16 +236,12 @@ export class AIMilitary {
       .filter((memory: AIMemoryLike) => memory.visible)
 
     const protectedTargets = [...ai.units.filter((u: AIEntityLike) => u.type === UNIT_TYPES.villager), ...ai.buildings]
+    const protectedIndex = new SpatialIndex(protectedTargets)
     return memories
       .map((memory: AIMemoryLike): DefenseTargetCandidate => {
-        const closestProtected = protectedTargets.reduce(
-          (best: { target: AIEntityLike | null; dist: number }, target: AIEntityLike) => {
-            const dist = Math.abs(target.i - memory.i) + Math.abs(target.j - memory.j)
-            return dist < best.dist ? { target, dist } : best
-          },
-          { target: null, dist: Infinity }
-        )
-        return { memory, ...closestProtected }
+        const target = protectedIndex.bestManhattan(memory, undefined, 10)
+        const dist = target ? Math.abs(target.i - memory.i) + Math.abs(target.j - memory.j) : Infinity
+        return { memory, target, dist }
       })
       .filter((entry): entry is AIDefenseTarget => !!entry.target && entry.dist <= 10)
       .sort((a: AIDefenseTarget, b: AIDefenseTarget) => a.dist - b.dist)
@@ -321,6 +318,7 @@ export class AIMilitary {
   }
 
   getUnitByLabel(label: string): AIEntityLike | undefined {
+    if (this.ai.getLivingUnitByLabel) return this.ai.getLivingUnitByLabel(label)
     return this.ai.units.find((unit: AIEntityLike) => unit.label === label && !unit.isDead && !unit.isDestroyed)
   }
 

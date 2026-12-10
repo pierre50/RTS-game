@@ -125,6 +125,10 @@ export class AnimalMovement {
       animal.affectNewDest()
       return
     }
+    if (animal.action && !animal.getActionCondition(animal.dest)) {
+      animal.affectNewDest()
+      return
+    }
     if (
       nextCell.has &&
       nextCell.has.family === FAMILY_TYPES.animal &&

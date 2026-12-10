@@ -1,4 +1,6 @@
 import { Player } from './Player'
+import { SpatialIndex } from '../../lib/SpatialIndex'
+import { RevisionSet } from '../../lib/RevisionSet'
 import type { PlayerOptions } from './Player'
 
 import {
@@ -127,13 +129,28 @@ export class AI extends Player {
   techPriorityByBuilding!: AIStrategyPlayerLike['techPriorityByBuilding']
   _stepTaskId!: SchedulerTaskId | null
   lastNavalConnectivity?: AIStrategyPlayerLike['lastNavalConnectivity']
+  private enemyMemoryRevision = 0
+  private dangerIndex?: {
+    now: number
+    revision: number
+    units: Map<string, EnemyMemory>
+    buildings: Map<string, EnemyMemory>
+    index: SpatialIndex<EnemyMemory>
+  }
+  private buildingIndex?: {
+    source: Player['buildings']
+    version: number
+    length: number
+    byType: Map<string, AIBuildingLike[]>
+    order: Map<AIBuildingLike, number>
+  }
 
   constructor({ ...props }: PlayerOptions, context: GameContextLike) {
     super({ ...props, isPlayed: false, type: PLAYER_TYPES.ai }, context)
-    this.foundedTrees = new Set()
-    this.foundedBerrybushs = new Set()
-    this.foundedGolds = new Set()
-    this.foundedStones = new Set()
+    this.foundedTrees = new RevisionSet()
+    this.foundedBerrybushs = new RevisionSet()
+    this.foundedGolds = new RevisionSet()
+    this.foundedStones = new RevisionSet()
     this.foundedAnimals = new Set()
     this.foundedDeadAnimals = new Set()
     this.foundedFish = new Set()
@@ -166,6 +183,7 @@ export class AI extends Player {
 
   rememberEnemy(enemy: AIEntityLike) {
     if (!enemy?.label || !this.isEnemy(enemy.owner)) return
+    this.enemyMemoryRevision = (this.enemyMemoryRevision || 0) + 1
     const memoryMap = enemy.family === FAMILY_TYPES.building ? this.enemyBuildingMemory : this.enemyUnitMemory
     const visible = this.views.isVisible(enemy.i, enemy.j)
     memoryMap.set(enemy.label, {
@@ -184,6 +202,7 @@ export class AI extends Player {
   }
 
   _refreshEnemyMemory(memoryMap: Map<string, EnemyMemory>) {
+    this.enemyMemoryRevision = (this.enemyMemoryRevision || 0) + 1
     const now = this.getNow()
     for (const [label, memory] of memoryMap) {
       const enemy = memory.instance
@@ -220,6 +239,31 @@ export class AI extends Player {
 
   getFreshEnemyInstances(options = {}) {
     return this.getEnemyMemories(options).map(memory => memory.instance)
+  }
+
+  isKnownLocationSafe(position: { i: number; j: number }): boolean {
+    const now = this.getNow()
+    let cached = this.dangerIndex
+    if (
+      !cached ||
+      cached.now !== now ||
+      cached.revision !== this.enemyMemoryRevision ||
+      cached.units !== this.enemyUnitMemory ||
+      cached.buildings !== this.enemyBuildingMemory
+    ) {
+      cached = {
+        now,
+        revision: this.enemyMemoryRevision,
+        units: this.enemyUnitMemory,
+        buildings: this.enemyBuildingMemory,
+        index: new SpatialIndex([
+          ...this.getEnemyMemories({ family: FAMILY_TYPES.unit, freshWithin: 20000 }),
+          ...this.getEnemyMemories({ family: FAMILY_TYPES.building }),
+        ]),
+      }
+      this.dangerIndex = cached
+    }
+    return !cached.index.someNearby(position, 15, memory => instancesDistance(position, memory) < 15)
   }
 
   override reportThreat(target: RuntimeEntity, attacker: RuntimeEntity) {
@@ -654,7 +698,34 @@ export class AI extends Player {
   }
 
   buildingsByTypes(types: string[]): AIBuildingLike[] {
-    return this.buildings.filter(b => types.includes(b.type)) as AIBuildingLike[]
+    let index = this.buildingIndex
+    if (
+      !index ||
+      index.source !== this.buildings ||
+      index.version !== this.buildingCollectionVersion ||
+      index.length !== this.buildings.length
+    ) {
+      const byType = new Map<string, AIBuildingLike[]>()
+      const order = new Map<AIBuildingLike, number>()
+      this.buildings.forEach((building, position) => {
+        const bucket = byType.get(building.type) || []
+        if (!byType.has(building.type)) byType.set(building.type, bucket)
+        bucket.push(building)
+        order.set(building, position)
+      })
+      index = {
+        source: this.buildings,
+        version: this.buildingCollectionVersion,
+        length: this.buildings.length,
+        byType,
+        order,
+      }
+      this.buildingIndex = index
+    }
+    if (types.length === 1) return (index.byType.get(types[0]) || []).slice()
+    const result = [...new Set(types)].flatMap(type => index.byType.get(type) || [])
+    // filter() used the player's order, not the requested type order.
+    return result.sort((a, b) => index.order.get(a)! - index.order.get(b)!)
   }
 
   getStrategySnapshot(state: StrategySnapshotState): AIStrategySnapshot {

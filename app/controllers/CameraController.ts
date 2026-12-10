@@ -37,7 +37,24 @@ export class CameraController {
   visibleCells: Set<RuntimeCell>
   mouseMoveState: MouseMoveState | null
   _rafPending: boolean
-  _nextVisibleCells?: Set<RuntimeCell>
+  private coveredCells?: {
+    grid: RuntimeMap['grid']
+    size: number
+    startX: number
+    endX: number
+    startY: number
+    endY: number
+    coordinates: number[]
+    references: Array<RuntimeCell | undefined>
+    cells: Set<RuntimeCell>
+  }
+  private viewportCache?: {
+    x: number
+    y: number
+    width: number
+    height: number
+    viewport: Viewport & { zoom: number; offsetX: number; offsetY: number }
+  }
 
   constructor(context: CameraContext) {
     this.context = context
@@ -80,10 +97,20 @@ export class CameraController {
       context: { app },
     } = this
     const zoom = getCameraZoom()
+    const cached = this.viewportCache
+    if (
+      cached &&
+      cached.x === this.camera.x &&
+      cached.y === this.camera.y &&
+      cached.width === app.screen.width &&
+      cached.height === app.screen.height &&
+      cached.viewport.zoom === zoom
+    )
+      return cached.viewport
     const offsetX = (app.screen.width * (1 - zoom)) / 2
     const offsetY = (app.screen.height * (1 - zoom)) / 2
 
-    return {
+    const viewport = {
       zoom,
       offsetX,
       offsetY,
@@ -92,6 +119,14 @@ export class CameraController {
       visibleWidth: app.screen.width / zoom,
       visibleHeight: app.screen.height / zoom,
     }
+    this.viewportCache = {
+      x: this.camera.x,
+      y: this.camera.y,
+      width: app.screen.width,
+      height: app.screen.height,
+      viewport,
+    }
+    return viewport
   }
 
   clampWorldPointToMap(x: number, y: number): { x: number; y: number } {
@@ -271,6 +306,67 @@ export class CameraController {
     }
   }
 
+  private getCoveredCells(map: RuntimeMap, viewport: Viewport): Set<RuntimeCell> {
+    const startX = Math.floor(viewport.visibleLeft - CELL_WIDTH)
+    const endX = Math.floor(viewport.visibleLeft + viewport.visibleWidth + CELL_WIDTH)
+    const startY = Math.floor(viewport.visibleTop - CELL_WIDTH)
+    const endY = Math.floor(viewport.visibleTop + viewport.visibleHeight + CELL_WIDTH)
+    let cached = this.coveredCells
+    if (
+      !cached ||
+      cached.grid !== map.grid ||
+      cached.size !== map.size ||
+      cached.startX !== startX ||
+      cached.endX !== endX ||
+      cached.startY !== startY ||
+      cached.endY !== endY
+    ) {
+      const coordinates: number[] = []
+      const seen = new Set<number>()
+      const invCW = 1 / CELL_WIDTH
+      const invCH = 1 / CELL_HEIGHT
+      for (let i = startX; i <= endX; i += CELL_WIDTH / 2) {
+        for (let j = startY; j <= endY; j += CELL_HEIGHT / 2) {
+          const x = Math.min(Math.max(Math.round(i * invCW + j * invCH), 0), map.size)
+          const y = Math.min(Math.max(Math.round(j * invCH - i * invCW), 0), map.size)
+          const key = x * (map.size + 1) + y
+          if (seen.has(key)) continue
+          seen.add(key)
+          coordinates.push(x, y)
+        }
+      }
+      cached = {
+        grid: map.grid,
+        size: map.size,
+        startX,
+        endX,
+        startY,
+        endY,
+        coordinates,
+        references: [],
+        cells: new Set(),
+      }
+      this.coveredCells = cached
+    }
+    const { coordinates } = cached
+    // Materialization and editor operations can replace cells inside the same grid.
+    let changed = cached.references.length !== coordinates.length / 2
+    for (let index = 0; !changed && index < cached.references.length; index++) {
+      changed = cached.references[index] !== map.grid[coordinates[index * 2]]?.[coordinates[index * 2 + 1]]
+    }
+    if (changed) {
+      const cells = new Set<RuntimeCell>()
+      cached.references.length = 0
+      for (let index = 0; index < coordinates.length; index += 2) {
+        const cell = map.grid[coordinates[index]]?.[coordinates[index + 1]]
+        cached.references.push(cell)
+        if (cell) cells.add(cell)
+      }
+      cached.cells = cells
+    }
+    return cached.cells
+  }
+
   updateVisibleCells(): void {
     const { map, player } = this.context
     if (!map?.grid?.length) return
@@ -280,44 +376,24 @@ export class CameraController {
     const startedAt = performance.now()
     try {
       if (!player?.views) return
-      const newVisible = this._nextVisibleCells ?? new Set()
-      newVisible.clear()
-      const margin = CELL_WIDTH
-      const { visibleLeft, visibleTop, visibleWidth, visibleHeight } = viewport
-
-      const startX = Math.floor(visibleLeft - margin)
-      const endX = Math.floor(visibleLeft + visibleWidth + margin)
-      const startY = Math.floor(visibleTop - margin)
-      const endY = Math.floor(visibleTop + visibleHeight + margin)
-
-      const stepX = CELL_WIDTH / 2
-      const stepY = CELL_HEIGHT / 2
-      const invCW = 1 / CELL_WIDTH
-      const invCH = 1 / CELL_HEIGHT
-      for (let i = startX; i <= endX; i += stepX) {
-        for (let j = startY; j <= endY; j += stepY) {
-          const x = Math.min(Math.max(Math.round(i * invCW + j * invCH), 0), map.size)
-          const y = Math.min(Math.max(Math.round(j * invCH - i * invCW), 0), map.size)
-          const cell = map.grid[x]?.[y]
-          if (cell) newVisible.add(cell)
-        }
-      }
+      const newVisible = this.getCoveredCells(map, viewport)
 
       for (let cell of this.visibleCells) {
         if (!newVisible.has(cell)) {
           if (cell.has) cell.has.visible = false
-          for (const corpse of cell.corpses) corpse.visible = false
+          const corpses = cell.peekCorpses ? cell.peekCorpses() : cell.corpses
+          if (corpses) for (const corpse of corpses) corpse.visible = false
         }
       }
 
       for (let cell of newVisible) {
-        const hasCameraCulledContent = cell.has || cell.corpses?.size
+        const corpses = cell.peekCorpses ? cell.peekCorpses() : cell.corpses
+        const hasCameraCulledContent = cell.has || corpses?.size
         if (!this.visibleCells.has(cell) || hasCameraCulledContent) {
           cell.updateVisible()
         }
       }
 
-      this._nextVisibleCells = this.visibleCells
       this.visibleCells = newVisible
     } finally {
       this.context.performance?.record('camera.visibleCells', performance.now() - startedAt)

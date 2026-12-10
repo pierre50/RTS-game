@@ -10,7 +10,7 @@ import {
 } from '../../constants'
 import {
   getActionCondition,
-  getClosestInstance,
+  getClosestInstanceWithPath,
   getInstanceDegree,
   getInstancePath,
   getWorkWithLoadingType,
@@ -190,17 +190,22 @@ export class UnitCommands {
     const targets = (unit.owner?.buildings ?? []).filter(building =>
       checkActionCondition(unit, building, ACTION_TYPES.delivery, { buildingTypes })
     )
-    const target = getClosestInstance(unit, targets)
+    const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unit, targets, targets.length, candidate =>
+      Boolean(unit.isUnitAtDest?.(ACTION_TYPES.delivery, candidate))
+    )
     if (!target) {
       unit.stop?.()
       return
     }
-    if (unit.dest) {
-      unit.previousDest = unit.dest
-    } else if (map) {
-      unit.previousDest = map.grid[unit.i][unit.j]
+    // Rerouting a delivery must retain the resource to return to, not the lost depot.
+    if (unit.action !== ACTION_TYPES.delivery) {
+      if (unit.dest) {
+        unit.previousDest = unit.dest
+      } else if (map) {
+        unit.previousDest = map.grid[unit.i][unit.j]
+      }
     }
-    unit.sendToEvt?.(target, ACTION_TYPES.delivery)
+    unit.sendToEvt?.(target.instance, ACTION_TYPES.delivery)
   }
 
   sendToFish(target: RuntimeEntity, immediate = false) {
@@ -230,9 +235,9 @@ export class UnitCommands {
     return this.commonSendTo(target, WORK_TYPES.hunter, ACTION_TYPES.hunt, false, immediate)
   }
 
-  sendToBuilding(target: BuildingEntity, preserveBuildQueue = false) {
+  sendToBuilding(target: BuildingEntity, preserveBuildQueue = false, immediate = false) {
     if (!preserveBuildQueue) this.unit.buildQueue = []
-    return this.commonSendTo(target, WORK_TYPES.builder, ACTION_TYPES.build, true, false, true)
+    return this.commonSendTo(target, WORK_TYPES.builder, ACTION_TYPES.build, true, immediate, true)
   }
 
   sendToBuildingQueue(targets: BuildingEntity[]) {
@@ -246,7 +251,7 @@ export class UnitCommands {
       const target = unit.buildQueue[0]
       if (checkActionCondition(unit, target, ACTION_TYPES.build)) {
         unit.previousDest = null
-        this.sendToBuilding(target, true)
+        this.sendToBuilding(target, true, true)
         return true
       }
       unit.buildQueue.shift()

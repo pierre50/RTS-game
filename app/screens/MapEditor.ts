@@ -724,12 +724,18 @@ export default class MapEditor extends Container {
       const ownerList =
         entity.isDead || entity.currentSheet === 'corpseSheet' ? entity.owner?.corpses : entity.owner?.units
       const index = isEditorUnitListEntity(entity) ? ownerList?.indexOf(entity) ?? -1 : -1
-      if (index >= 0) ownerList?.splice(index, 1)
+      if (index >= 0) {
+        ownerList?.splice(index, 1)
+        entity.owner?.invalidateUnitIndex?.()
+      }
     }
 
     if (isBuildingEntity(entity)) {
       const index = entity.owner?.buildings?.indexOf(entity) ?? -1
-      if (index >= 0) entity.owner?.buildings.splice(index, 1)
+      if (index >= 0) {
+        entity.owner?.buildings.splice(index, 1)
+        entity.owner?.invalidateBuildingIndex?.()
+      }
     }
 
     entity.parent?.removeChild?.(entity)

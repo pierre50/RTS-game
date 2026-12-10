@@ -12,6 +12,7 @@ import { MapTerrain, type ReliefLevelBounds } from './MapTerrain'
 import { MapFog } from './MapFog'
 import { createSeededRandom } from '../../lib/random'
 import { rectangleIntersectsViewport } from '../../lib/graphics/chunkCulling'
+import { ChildLabelIndex } from '../../lib/ChildLabelIndex'
 import { TerrainChunkManager, type ChunkedTerrainMap } from './TerrainChunkManager'
 import type { ResourceAmount } from '../../types/common'
 import type { GridPosition } from '../../types/grid'
@@ -45,6 +46,11 @@ function compactPositions(positions: GeneratedPosition[]): GridPosition[] {
 }
 
 export default class Map extends Container {
+  private childLabelIndex?: ChildLabelIndex
+
+  getIndexedChildByLabel(label: string): ContainerChild | null {
+    return (this.childLabelIndex ??= new ChildLabelIndex(this)).get(label)
+  }
   context: MapContext
   size: number
   seed?: string | number
@@ -165,6 +171,7 @@ export default class Map extends Container {
   }
 
   clearRenderChunks(): void {
+    this.mapFog?.destroyTerrainResources()
     this.renderChunks.length = 0
   }
 
@@ -179,6 +186,7 @@ export default class Map extends Container {
   }
 
   updateRenderChunks(viewport: Viewport, margin: number = CELL_WIDTH * 2): void {
+    this.mapFog?.updateTerrainTextures(viewport, margin)
     if (this.terrainChunkManager?.chunks.size) {
       this.context.performance?.measure?.('terrainChunks.update', () => this.terrainChunkManager.update(viewport))
     }
@@ -487,6 +495,8 @@ export default class Map extends Container {
   }
 
   override destroy(options?: Parameters<Container['destroy']>[0]): void {
+    this.childLabelIndex?.destroy()
+    this.mapFog?.destroyTerrainResources()
     this.terrainChunkManager?.destroy()
     this.mapFog?.destroyFogResources()
     super.destroy(options ?? undefined)

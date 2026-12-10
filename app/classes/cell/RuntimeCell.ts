@@ -42,6 +42,8 @@ export type RuntimeCellSource = {
   border?: boolean
   waterBorder?: boolean
   viewed?: boolean
+  peekViewBy?(): Set<VisionViewerRef> | undefined
+  peekCorpses?(): Set<RuntimeEntity> | undefined
   viewBy?: Set<VisionViewerRef>
   has?: RuntimeEntity | null
   corpses?: Set<RuntimeEntity>
@@ -72,15 +74,34 @@ export class RuntimeCell {
   border: boolean
   waterBorder: boolean
   viewed: boolean
-  viewBy: Set<VisionViewerRef>
+  private viewers?: Set<VisionViewerRef>
   has: RuntimeEntity | null
-  corpses: Set<RuntimeEntity>
+  private corpseSet?: Set<RuntimeEntity>
   fogSprites: FogSpriteMemory[]
   _hasFog: boolean
   _terrainAppearance: TerrainAppearance
   terrainSet: ContainerChild | null
   _fogChunks: Array<object> | null
   cellFog: CellFog | null
+
+  get viewBy(): Set<VisionViewerRef> {
+    return (this.viewers ??= new Set())
+  }
+  set viewBy(value: Set<VisionViewerRef> | undefined) {
+    this.viewers = value
+  }
+  peekViewBy(): Set<VisionViewerRef> | undefined {
+    return this.viewers
+  }
+  get corpses(): Set<RuntimeEntity> {
+    return (this.corpseSet ??= new Set())
+  }
+  set corpses(value: Set<RuntimeEntity> | undefined) {
+    this.corpseSet = value
+  }
+  peekCorpses(): Set<RuntimeEntity> | undefined {
+    return this.corpseSet
+  }
 
   constructor(source: RuntimeCellSource) {
     this.context = source.context
@@ -103,9 +124,9 @@ export class RuntimeCell {
     this.border = source.border ?? false
     this.waterBorder = source.waterBorder ?? false
     this.viewed = source.viewed ?? false
-    this.viewBy = source.viewBy ?? new Set()
+    this.viewBy = source.peekViewBy ? source.peekViewBy() : source.viewBy
     this.has = source.has ?? null
-    this.corpses = source.corpses ?? new Set()
+    this.corpses = source.peekCorpses ? source.peekCorpses() : source.corpses
     this.fogSprites = source.fogSprites ?? []
     this._hasFog = source._hasFog ?? false
     this._terrainAppearance = source._terrainAppearance ?? {}
@@ -124,7 +145,7 @@ export class RuntimeCell {
     if (!map.revealEverything && !player.views.isViewed(this.i, this.j)) return
     this.visible = true
     if (this.has) this._updateChild(this.has)
-    for (const corpse of this.corpses) this._updateChild(corpse)
+    for (const corpse of this.corpseSet || []) this._updateChild(corpse)
   }
 
   place(entity: RuntimeEntity): void {

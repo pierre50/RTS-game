@@ -11,6 +11,7 @@ import { Cell } from '../cell'
 import { RuntimeCell, type RuntimeCellContext, type RuntimeCellSource } from '../cell/RuntimeCell'
 import { getGaiaAnimals } from '../../lib'
 import { ViewportFogRenderer } from './ViewportFogRenderer'
+import { TerrainTextureCache } from './TerrainTextureCache'
 
 type PixiRendererLike = {
   gl?: { getParameter(parameter: number): number; MAX_TEXTURE_SIZE: number } | null
@@ -148,6 +149,8 @@ const FOG_VIEWPORT_UPDATE_MARGIN = CELL_WIDTH * 3
 export class MapFog {
   map: FogRuntimeMap
   viewportRenderer: ViewportFogRenderer
+  private terrainTextures: TerrainTextureCache | null = null
+  private ownedTerrainTextures: RenderTexture[] = []
 
   constructor(map: FogRuntimeMap) {
     this.map = map
@@ -155,6 +158,7 @@ export class MapFog {
   }
 
   bakeTerrainToChunks(): void {
+    this.destroyTerrainResources()
     if (this.map.grid[0]?.[0]?.isGenerationCell) {
       this._materializeGenerationCells()
     }
@@ -222,31 +226,52 @@ export class MapFog {
     this.map.context.performance?.record?.('terrainBake.collectCells', performance.now() - collectStartedAt)
 
     const renderStartedAt = performance.now()
+    const areas: Bounds[] = []
     for (let cx = 0; cx < chunksX; cx++) {
       for (let cy = 0; cy < chunksY; cy++) {
-        const cMinX = minX + cx * chunkW
-        const cMinY = minY + cy * chunkH
-        const cW = Math.ceil(cx === chunksX - 1 ? totalW - cx * chunkW : chunkW)
-        const cH = Math.ceil(cy === chunksY - 1 ? totalH - cy * chunkH : chunkH)
-
-        const rt = RenderTexture.create({ width: cW, height: cH })
-        const transform = new Matrix().translate(-cMinX, -cMinY)
-        renderer.render({ container: terrainContainer, target: rt, transform, clear: true })
-
-        const sprite = new Sprite(rt)
-        sprite.x = cMinX
-        sprite.y = cMinY
-        sprite.zIndex = -1
-        sprite.eventMode = 'none'
-        sprite.label = 'terrainChunk'
-        sprite.roundPixels = true
-        this.map.addChild(sprite)
-        this.map.registerRenderChunk(sprite, {
-          minX: cMinX,
-          minY: cMinY,
-          width: cW,
-          height: cH,
+        areas.push({
+          minX: minX + cx * chunkW,
+          minY: minY + cy * chunkH,
+          width: Math.ceil(cx === chunksX - 1 ? totalW - cx * chunkW : chunkW),
+          height: Math.ceil(cy === chunksY - 1 ? totalH - cy * chunkH : chunkH),
         })
+      }
+    }
+    const textureCache = new TerrainTextureCache(this.map, renderer)
+    const streamed = !this.map.context.editor && textureCache.initialize(terrainContainer, areas)
+    if (streamed) {
+      this.terrainTextures = textureCache
+      const viewport = getFogCameraController(this.map.context.controls)?.getViewportRect()
+      if (viewport) textureCache.update(viewport)
+    }
+    if (!streamed) {
+      for (let cx = 0; cx < chunksX; cx++) {
+        for (let cy = 0; cy < chunksY; cy++) {
+          const cMinX = minX + cx * chunkW
+          const cMinY = minY + cy * chunkH
+          const cW = Math.ceil(cx === chunksX - 1 ? totalW - cx * chunkW : chunkW)
+          const cH = Math.ceil(cy === chunksY - 1 ? totalH - cy * chunkH : chunkH)
+
+          const rt = RenderTexture.create({ width: cW, height: cH })
+          this.ownedTerrainTextures.push(rt)
+          const transform = new Matrix().translate(-cMinX, -cMinY)
+          renderer.render({ container: terrainContainer, target: rt, transform, clear: true })
+
+          const sprite = new Sprite(rt)
+          sprite.x = cMinX
+          sprite.y = cMinY
+          sprite.zIndex = -1
+          sprite.eventMode = 'none'
+          sprite.label = 'terrainChunk'
+          sprite.roundPixels = true
+          this.map.addChild(sprite)
+          this.map.registerRenderChunk(sprite, {
+            minX: cMinX,
+            minY: cMinY,
+            width: cW,
+            height: cH,
+          })
+        }
       }
     }
     this.map.context.performance?.record?.('terrainBake.renderTextures', performance.now() - renderStartedAt)
@@ -345,9 +370,9 @@ export class MapFog {
         cell.border = source.border ?? false
         cell.waterBorder = source.waterBorder ?? false
         cell.viewed = source.viewed ?? false
-        cell.viewBy = source.viewBy
+        cell.viewBy = source.peekViewBy ? source.peekViewBy() : source.viewBy
         cell.has = source.has
-        cell.corpses = source.corpses
+        cell.corpses = source.peekCorpses ? source.peekCorpses() : source.corpses
         cell._hasFog = source._hasFog ?? false
 
         replacements.set(source, cell)
@@ -406,6 +431,17 @@ export class MapFog {
       performance.now() - relinkStartedAt
     )
     this.map.context.performance?.record?.('generationCellMaterialization', performance.now() - startedAt)
+  }
+
+  updateTerrainTextures(viewport: Viewport, margin: number): void {
+    this.terrainTextures?.update(viewport, margin)
+  }
+
+  destroyTerrainResources(): void {
+    this.terrainTextures?.destroy()
+    this.terrainTextures = null
+    for (const texture of this.ownedTerrainTextures) texture.destroy(true)
+    this.ownedTerrainTextures.length = 0
   }
 
   _initFogChunks(): void {

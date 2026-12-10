@@ -14,6 +14,8 @@ function loadModule(relativePath, mocks) {
   const module = { exports: {} }
   const localRequire = request => {
     if (Object.hasOwn(mocks, request)) return mocks[request]
+    if (/\/(frameCache|SpatialIndex|Traversal|RevisionSet)$/.test(request))
+      return require('./helpers/load-ts.cjs')(path.resolve(path.dirname(filename), request + '.ts'))
     return require(request)
   }
   new Function('module', 'exports', 'require', code)(module, module.exports, localRequire)

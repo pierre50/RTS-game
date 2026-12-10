@@ -41,7 +41,12 @@ export class Instance extends Container {
     this.timeoutId = null
   }
 
-  startInterval(callback: () => void, time: number, immediate = true, name = `${this.family || 'instance'}.interval`): void {
+  startInterval(
+    callback: () => void,
+    time: number,
+    immediate = true,
+    name = `${this.family || 'instance'}.interval`
+  ): void {
     this.stopInterval()
     this.interval = this.context.scheduler.add(callback, time, name)
     if (immediate) callback()
@@ -86,24 +91,29 @@ export class Instance extends Container {
     if (!this.selected) return
     this.selected = false
     const selection = this.getChildByLabel(LABEL_TYPES.selection)
-    if (selection) this.removeChild(selection)
+    if (selection) selection.destroy()
     const healthBar = this.getChildByLabel(LABEL_TYPES.healthBar)
-    if (healthBar) this.removeChild(healthBar)
+    if (healthBar) healthBar.destroy()
   }
 
   drawHealthBar(): void {
-    const existing = this.getChildByLabel(LABEL_TYPES.healthBar)
-    if (existing) this.removeChild(existing)
-    if (!this.totalHitPoints) return
-    if (this.family !== FAMILY_TYPES.unit && this.family !== FAMILY_TYPES.building) return
-    if (!this.owner?.isPlayed) return
+    const existing = this.getChildByLabel(LABEL_TYPES.healthBar) as Graphics | null
+    if (
+      !this.totalHitPoints ||
+      (this.family !== FAMILY_TYPES.unit && this.family !== FAMILY_TYPES.building) ||
+      !this.owner?.isPlayed
+    ) {
+      existing?.destroy()
+      return
+    }
     const barWidth = 20
     const barHeight = 2
     const x = -barWidth / 2
     const spriteTop = this.sprite ? -(this.sprite.height * this.sprite.anchor.y) : -40
     const y = spriteTop - 10
     const ratio = Math.max(0, Math.min(1, this.hitPoints / this.totalHitPoints))
-    const bar = new Graphics()
+    const bar = existing || new Graphics()
+    bar.clear()
     bar.label = LABEL_TYPES.healthBar
     bar.zIndex = 4
     bar.rect(x, y, barWidth, barHeight)

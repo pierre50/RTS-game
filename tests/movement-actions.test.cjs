@@ -1102,7 +1102,7 @@ test('delivery orders bypass the human command throttle', () => {
     '../../constants': constants,
     '../../lib': {
       getActionCondition: (_unit, target, action) => action === constants.ACTION_TYPES.delivery && target === granary,
-      getClosestInstance: () => granary,
+      getClosestInstanceWithPath: () => ({ instance: granary, path: [] }),
       getInstanceDegree: () => 0,
       getInstancePath: () => [],
       getWorkWithLoadingType: () => null,

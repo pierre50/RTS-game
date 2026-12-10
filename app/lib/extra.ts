@@ -1,3 +1,4 @@
+import { getAtlasFrames, getSortedTextureNames } from './graphics/frameCache'
 import { SHEET_TYPES, WORK_TYPES } from '../constants'
 import { instanceIsInPlayerSight } from './grid'
 import { degreeToDirection, uuidv4 } from './maths'
@@ -46,7 +47,7 @@ function getSheetDirectionOrder<TTexture>(
   directionCount: number | null,
   explicitOrder: DirectionOrder | null = null
 ): DirectionOrder | null {
-  const frameCount = Object.keys(textures).length
+  const frameCount = getSortedTextureNames(textures).length
 
   if (explicitOrder?.length) {
     return explicitOrder
@@ -75,20 +76,16 @@ export function getAnimationFrames<TTexture>(
   directionCount: number | null = null,
   directionOrderOverride: DirectionOrder | null = null
 ): TTexture[] {
-  const names = Object.keys(textures).sort((a, b) => {
-    const na = parseInt(a.split('_')[0], 10)
-    const nb = parseInt(b.split('_')[0], 10)
-    return na - nb
-  })
+  const names = getSortedTextureNames(textures)
 
   // Pas de direction => toutes les frames
   if (!direction) {
-    return names.map(name => textures[name])
+    return getAtlasFrames(textures)
   }
 
   const directionOrder = getSheetDirectionOrder(textures, directionCount, directionOrderOverride)
   if (!directionOrder) {
-    return names.map(name => textures[name])
+    return getAtlasFrames(textures)
   }
   const framesPerDirection = names.length / directionOrder.length
   const directionIndex = directionOrder.indexOf(direction)
@@ -100,7 +97,7 @@ export function getAnimationFrames<TTexture>(
   const start = directionIndex * framesPerDirection
   const end = start + framesPerDirection
 
-  return names.slice(start, end).map(name => textures[name])
+  return getAtlasFrames(textures, start, end)
 }
 
 export function getMirroredHalfArcFrameIndex(
@@ -119,14 +116,6 @@ export function getMirroredHalfArcFrameIndex(
   const frameIndex = Math.max(0, Math.min(maxIndex, Math.round(halfArcDegree / step)))
 
   return { frameIndex, mirrored }
-}
-
-function getSortedTextureNames<TTexture>(textures: TextureMap<TTexture>): string[] {
-  return Object.keys(textures).sort((a, b) => {
-    const na = parseInt(a.split('_')[0], 10)
-    const nb = parseInt(b.split('_')[0], 10)
-    return na - nb
-  })
 }
 
 export function getSailAnimationFrames<TTexture>(
@@ -152,7 +141,7 @@ export function getSailAnimationFrames<TTexture>(
     const { frameIndex, mirrored } = getMirroredHalfArcFrameIndex(instance.degree, directionCount)
     const start = frameIndex * framesPerDirection
     return {
-      textures: names.slice(start, start + framesPerDirection).map(name => textures[name]),
+      textures: getAtlasFrames(textures, start, start + framesPerDirection),
       mirrored,
     }
   }
@@ -164,7 +153,7 @@ export function getSailAnimationFrames<TTexture>(
   if (directionOrder?.length === 8 && directionIndex >= 0) {
     const start = directionIndex * framesPerDirection
     return {
-      textures: names.slice(start, start + framesPerDirection).map(name => textures[name]),
+      textures: getAtlasFrames(textures, start, start + framesPerDirection),
       mirrored: false,
     }
   }
@@ -187,7 +176,7 @@ export function getSailAnimationFrames<TTexture>(
   const start = fallbackIndex * framesPerDirection
 
   return {
-    textures: names.slice(start, start + framesPerDirection).map(name => textures[name]),
+    textures: getAtlasFrames(textures, start, start + framesPerDirection),
     mirrored,
   }
 }
@@ -295,18 +284,14 @@ export function setUnitTexture(sheet: string, instance: UnitTextureInstance): vo
   const directionCount = instance.sheetDirectionCounts?.[sheet] ?? null
   const directionOrderOverride = instance.sheetDirectionOrders?.[sheet] ?? null
   if (directionCount === 9) {
-    const names = Object.keys(selectedSheet.textures).sort((a, b) => {
-      const na = parseInt(a.split('_')[0], 10)
-      const nb = parseInt(b.split('_')[0], 10)
-      return na - nb
-    })
+    const names = getSortedTextureNames(selectedSheet.textures)
     const framesPerDirection = Math.floor(names.length / directionCount)
     const { frameIndex, mirrored } = getMirroredHalfArcFrameIndex(instance.degree, directionCount)
     const start = frameIndex * framesPerDirection
     const end = start + framesPerDirection
 
     instance.sprite.scale.x = mirrored ? -1 : 1
-    instance.sprite.textures = names.slice(start, end).map(name => selectedSheet.textures[name])
+    instance.sprite.textures = getAtlasFrames(selectedSheet.textures, start, end)
     instance.sprite.animationSpeed = selectedSheet.data.animationSpeed ?? animationSpeed[sheet] ?? 0.3
     goto && goto < instance.sprite.textures.length ? instance.sprite.gotoAndPlay(goto) : instance.sprite.play()
     return
@@ -760,8 +745,5 @@ export const canUpdateMinimap = (instance: VisibleInstance, player?: PlayerLike 
 
 export const playerCanSeeInstance = (instance?: VisibleInstance | null, player?: PlayerLike | null): boolean => {
   if (!instance || !player) return false
-  return (
-    instance.owner?.label === player.label ||
-    instanceIsInPlayerSight(instance as RenderableInstance, player)
-  )
+  return instance.owner?.label === player.label || instanceIsInPlayerSight(instance as RenderableInstance, player)
 }

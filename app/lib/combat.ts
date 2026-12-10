@@ -61,6 +61,9 @@ function canLoadTransport(source?: CombatEntity | null, target?: CombatEntity | 
       source.owner?.label === target.owner?.label &&
       source.category !== 'Boat' &&
       source.type !== UNIT_TYPES.fishingBoat &&
+      (target.hitPoints ?? 0) > 0 &&
+      !target.isDead &&
+      !target.isDestroyed &&
       (target.transportCapacity ?? 0) > 0 &&
       load < (target.transportCapacity ?? 0)
   )
@@ -99,7 +102,10 @@ export const isValidCondition = (condition: Condition | null | undefined, values
   switch (op) {
     case '=':
     case '!=': {
-      const result = Array.isArray(value) && Array.isArray(expectedValue) ? arraysEqual(value, expectedValue) : value === expectedValue
+      const result =
+        Array.isArray(value) && Array.isArray(expectedValue)
+          ? arraysEqual(value, expectedValue)
+          : value === expectedValue
       return op === '!=' ? !result : result
     }
     case '<':
@@ -132,6 +138,8 @@ export const getActionCondition = (
       Boolean(
         (source.loading ?? 0) > 0 &&
           (target.hitPoints ?? 0) > 0 &&
+          !target.isDead &&
+          target.owner?.label === source.owner?.label &&
           target.isBuilt &&
           (!props || props.buildingTypes?.includes(target.type ?? ''))
       ),
@@ -209,6 +217,11 @@ export const getActionCondition = (
     loadTransport: () => canLoadTransport(source, target),
   }
   return Boolean(
-    target && target !== source && (source.hitPoints ?? 0) > 0 && !source.isDead && conditions[action]?.(props)
+    target &&
+      target !== source &&
+      !target.isDestroyed &&
+      (source.hitPoints ?? 0) > 0 &&
+      !source.isDead &&
+      conditions[action]?.(props)
   )
 }

@@ -42,10 +42,12 @@ function isHopliteUnit(unit: AIEntityLike): boolean {
 }
 
 export function classifyMilitaryUnits<TUnit extends AIEntityLike>(units: TUnit[]) {
-  return {
-    infantry: units.filter(isInfantryUnit),
-    archers: units.filter(isArcherUnit),
-    cavalry: units.filter(isCavalryUnit),
-    hoplites: units.filter(isHopliteUnit),
+  const groups = { infantry: [] as TUnit[], archers: [] as TUnit[], cavalry: [] as TUnit[], hoplites: [] as TUnit[] }
+  for (const unit of units) {
+    if (isInfantryUnit(unit)) groups.infantry.push(unit)
+    if (isArcherUnit(unit)) groups.archers.push(unit)
+    if (isCavalryUnit(unit)) groups.cavalry.push(unit)
+    if (isHopliteUnit(unit)) groups.hoplites.push(unit)
   }
+  return groups
 }

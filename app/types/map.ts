@@ -32,6 +32,8 @@ export interface RuntimeCell extends GridCell {
   corpses: Set<RuntimeEntity>
   fogSprites: FogSpriteMemory[]
   viewBy: Set<VisionViewerRef>
+  peekViewBy?(): Set<VisionViewerRef> | undefined
+  peekCorpses?(): Set<RuntimeEntity> | undefined
   // Generation-time cells (see app/classes/cell/GenerationCell.ts) act as their own
   // lightweight Container for terrain decorations before the real Cell/Container
   // tree is built, so they also expose these Container-shaped members.
@@ -52,6 +54,7 @@ export interface RenderChunk {
 }
 
 export interface RuntimeMap {
+  getIndexedChildByLabel?(label: string): ContainerChild | null
   grid: Grid<RuntimeCell>
   size: number
   x: number

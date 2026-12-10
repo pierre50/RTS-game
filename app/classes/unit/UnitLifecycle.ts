@@ -112,6 +112,7 @@ export class UnitLifecycle {
       const index = unit.owner.units.indexOf(unit)
       if (index >= 0) {
         unit.owner.units.splice(index, 1)
+        unit.owner.invalidateUnitIndex?.()
         if (isPlayerEliminated(unit.owner)) {
           menu?.updatePlayerStats?.()
         }

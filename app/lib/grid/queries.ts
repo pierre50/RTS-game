@@ -51,22 +51,31 @@ export function getClosestInstance<TInstance extends GridInstanceLike>(
 export function getClosestInstanceWithPath<TInstance extends GridInstanceLike, TCell extends GridCell = GridCell>(
   instance: GridInstanceLike,
   instances: Iterable<TInstance>,
-  maxCandidates = 6
+  maxCandidates = 6,
+  canActFromHere?: (target: TInstance) => boolean
 ): InstanceWithPath<TInstance, TCell> | null {
   if (!isGameMap<TCell>(instance.parent)) return null
   const map = instance.parent
 
   const candidates: Array<Candidate<TInstance>> = []
+  let availableHere: Candidate<TInstance> | null = null
   for (const target of instances) {
+    const distance = Math.abs(instance.i - target.i) + Math.abs(instance.j - target.j)
+    // An empty path is a valid result only when the caller can already act.
+    // Check every target before limiting the more expensive path searches.
+    if (canActFromHere?.(target) && (!availableHere || distance < availableHere.distance)) {
+      availableHere = { instance: target, distance }
+    }
     insertCandidate(
       candidates,
       {
         instance: target,
-        distance: Math.abs(instance.i - target.i) + Math.abs(instance.j - target.j),
+        distance,
       },
       maxCandidates
     )
   }
+  if (availableHere) return { instance: availableHere.instance, path: [] }
 
   let closest: InstanceWithPath<TInstance, TCell> | null = null
 

@@ -99,6 +99,7 @@ export type MapGenerationMap = RuntimeMap & {
   terrainChunkManager?: { destroy(): void }
   mapFog?: { destroyFogResources(): void }
   children: GeneratedMapChild[]
+  getIndexedChildByLabel?(label: string): ContainerChild | null
   removeChildren(): GeneratedMapChild[]
   getChildByLabel(label: string): ContainerChild | null
   clearRenderChunks(): void
@@ -204,7 +205,6 @@ function createSpawnSearchCell(i: number, j: number, terrainType: TerrainValue):
 // PlayerLike contract, so we narrow to this shape only where we know (via the
 // `player.type === PLAYER_TYPES.ai` guard) that we are dealing with an AI player.
 type GeneratedMapChild = ContainerChild & Partial<RuntimeEntity>
-
 
 function gameContext(context: MapGenerationContext): GameContextLike {
   if (!context.app || !context.gamebox || !context.map || !context.menu || !context.controls || !context.scheduler) {
@@ -388,10 +388,7 @@ export class MapGeneration {
           this.map.grid[i] = []
         }
         const cell = line[j]
-        const newCell = new Cell(
-          { i, j, z: cell.z ?? 0, type: cell.type, fogSprites: cell.fogSprites ?? [] },
-          context
-        )
+        const newCell = new Cell({ i, j, z: cell.z ?? 0, type: cell.type, fogSprites: cell.fogSprites ?? [] }, context)
         this.map.addChild(newCell)
         this.map.grid[i][j] = newCell
       }

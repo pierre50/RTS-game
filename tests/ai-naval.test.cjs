@@ -64,6 +64,8 @@ function loadAIStrategy() {
         getBestUnitFromTechs: () => null,
       }
     }
+    if (/\/(frameCache|SpatialIndex|Traversal|RevisionSet)$/.test(request))
+      return require('./helpers/load-ts.cjs')(path.resolve(path.dirname(filename), request + '.ts'))
     return require(request)
   }
   new Function('module', 'exports', 'require', code)(module, module.exports, localRequire)
@@ -98,6 +100,8 @@ function loadAIMilitary(libOverrides = {}) {
       }
     }
     if (request === './config') return { BASE_TARGET_VALUE_BY_TYPE: {} }
+    if (/\/(frameCache|SpatialIndex|Traversal|RevisionSet)$/.test(request))
+      return require('./helpers/load-ts.cjs')(path.resolve(path.dirname(filename), request + '.ts'))
     return require(request)
   }
   new Function('module', 'exports', 'require', code)(module, module.exports, localRequire)

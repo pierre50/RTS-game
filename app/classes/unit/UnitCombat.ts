@@ -99,7 +99,12 @@ export class UnitCombat {
       Boolean(unit.getActionCondition?.(instance, ACTION_TYPES.takemeat))
     )
     if (firstTargets.length) {
-      const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unitAsInstance, firstTargets)
+      const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(
+        unitAsInstance,
+        firstTargets,
+        6,
+        candidate => Boolean(unit.isUnitAtDest?.(ACTION_TYPES.takemeat, candidate))
+      )
       if (target) {
         if (unit.action !== ACTION_TYPES.takemeat) {
           unit.action = ACTION_TYPES.takemeat
@@ -122,7 +127,12 @@ export class UnitCombat {
       Boolean(unit.getActionCondition?.(instance, ACTION_TYPES.hunt))
     )
     if (secondTargets.length) {
-      const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unitAsInstance, secondTargets)
+      const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(
+        unitAsInstance,
+        secondTargets,
+        6,
+        candidate => Boolean(unit.isUnitAtDest?.(ACTION_TYPES.hunt, candidate))
+      )
       if (target) {
         if (unit.action !== ACTION_TYPES.hunt) {
           unit.action = ACTION_TYPES.hunt
@@ -132,7 +142,7 @@ export class UnitCombat {
           }
         }
         unit.setDest?.(target.instance)
-        if (instanceContactInstance(unitAsInstance, target.instance)) {
+        if (unit.isUnitAtDest?.(ACTION_TYPES.hunt, target.instance)) {
           unit.degree = getInstanceDegree(unitAsInstance, target.instance.x, target.instance.y)
           unit.getAction?.(unit.action)
           return true

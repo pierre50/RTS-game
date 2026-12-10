@@ -168,4 +168,17 @@ test('AI load restores the last seen position instead of the hidden live positio
   assert.equal(memory.lastSeenAt, 900)
   assert.equal(player.navalOperation.startedAt, 850)
   assert.equal(player.navalOperation.stage, 'sailing')
+
+  let indexedLookups = 0
+  restoreAIState(player, savedPlayer, {
+    getIndexedChildByLabel: label => {
+      indexedLookups++
+      return label === enemy.label ? enemy : null
+    },
+    getChildByLabel: () => {
+      throw new Error('restore bypassed the label index')
+    },
+  })
+  assert.ok(indexedLookups > 0)
+  assert.deepEqual(player.enemyUnitMemory.get('enemy'), memory)
 })

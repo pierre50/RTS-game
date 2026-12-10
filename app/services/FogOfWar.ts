@@ -6,6 +6,21 @@ import type { PlayerLike } from '../types/player'
 import type { VisionViewerRef } from '../types/vision'
 
 type ViewerSet = Set<VisionViewerRef>
+const sightOffsets = new Map<number, number[]>()
+
+function offsetsForSight(sight: number): number[] {
+  let offsets = sightOffsets.get(sight)
+  if (!offsets) {
+    offsets = []
+    for (let i = -sight; i <= sight; i++) {
+      for (let j = -sight; j <= sight; j++) {
+        if (i * i + j * j <= sight * sight) offsets.push(i, j)
+      }
+    }
+    sightOffsets.set(sight, offsets)
+  }
+  return offsets
+}
 
 type VisibilityContext = {
   performance?: PerformanceMonitorLike | null
@@ -143,7 +158,21 @@ function updateVisibilityNow(instance: VisibilityEntity): void {
   const newVisible = instance._visibleScratch ?? new Set()
   newVisible.clear()
 
-  if (!isDead) {
+  if (
+    !isDead &&
+    Number.isInteger(cx) &&
+    Number.isInteger(cy) &&
+    Number.isInteger(sight) &&
+    sight >= 0 &&
+    sight <= owner.views.size
+  ) {
+    const offsets = offsetsForSight(sight)
+    for (let offset = 0; offset < offsets.length; offset += 2) {
+      const i = cx + offsets[offset],
+        j = cy + offsets[offset + 1]
+      if (i >= 0 && j >= 0 && i <= owner.views.size && j <= owner.views.size) newVisible.add(owner.views.index(i, j))
+    }
+  } else if (!isDead) {
     const minI = Math.max(cx - sight, 0)
     const maxI = Math.min(cx + sight, owner.views.size)
     const minJ = Math.max(cy - sight, 0)

@@ -75,6 +75,9 @@ export interface PlayerLike {
   units: UnitEntity[]
   animals?: AnimalEntity[]
   buildings: BuildingEntity[]
+  invalidateBuildingIndex?: () => void
+  invalidateUnitIndex?: () => void
+  getLivingUnitByLabel?: (label: string) => UnitEntity | undefined
   corpses: UnitEntity[]
   visiblePlayers?: () => PlayerLike[]
   enemyPlayers?: () => PlayerLike[]

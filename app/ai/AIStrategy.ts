@@ -1,3 +1,4 @@
+import { GridTraversal } from '../lib/grid/Traversal'
 import { ACTION_TYPES, BUILDING_TYPES, FAMILY_TYPES, UNIT_TYPES, WORK_TYPES } from '../constants'
 import { canAfford, canPlaceBuildingAt, getPositionInGridAroundInstance, instancesDistance } from '../lib'
 import { AIMilitary } from './AIMilitary'
@@ -70,6 +71,7 @@ const NAVAL_DOCK_FISH_RADIUS = 28
 const NAVAL_TRANSPORT_MIN_ARMY = 4
 
 export class AIStrategy {
+  private traversal = new GridTraversal<RuntimeCell>()
   ai: AIStrategyPlayerLike
   difficulty: string
   difficultyConfig: AIDifficultyConfig
@@ -331,29 +333,7 @@ export class AIStrategy {
   ): number {
     if (!this.isWaterCell(startCell)) return 0
 
-    const visited = new Set<string>()
-    const queue = [startCell]
-    visited.add(`${startCell.i}:${startCell.j}`)
-
-    for (let index = 0; index < queue.length && visited.size < cap; index++) {
-      const cell = queue[index]
-      const neighbors = [
-        grid[cell.i - 1]?.[cell.j],
-        grid[cell.i + 1]?.[cell.j],
-        grid[cell.i]?.[cell.j - 1],
-        grid[cell.i]?.[cell.j + 1],
-      ]
-
-      for (const neighbor of neighbors) {
-        if (!this.isWaterCell(neighbor)) continue
-        const key = `${neighbor.i}:${neighbor.j}`
-        if (visited.has(key)) continue
-        visited.add(key)
-        queue.push(neighbor)
-      }
-    }
-
-    return visited.size
+    return this.traversal.search(grid, startCell, cap, cell => this.isWaterCell(cell)).visited
   }
 
   getDockPlacementConfig(): AIEntityConfig & { type: string } {
@@ -413,35 +393,13 @@ export class AIStrategy {
       return { reachable: false, reason: 'invalid_land_anchor', distance: Infinity, visited: 0 }
     }
 
-    const queue = [{ cell: start, distance: 0 }]
-    const visited = new Set<string>([`${start.i}:${start.j}`])
     const maxVisited = Math.min((map.size + 1) ** 2, 18000)
-
-    for (let index = 0; index < queue.length && visited.size < maxVisited; index++) {
-      const { cell, distance } = queue[index]
-      if (cell === goal) {
-        return { reachable: true, reason: 'land_path', distance, visited: visited.size }
-      }
-      const neighbors = [
-        map.grid[cell.i - 1]?.[cell.j],
-        map.grid[cell.i + 1]?.[cell.j],
-        map.grid[cell.i]?.[cell.j - 1],
-        map.grid[cell.i]?.[cell.j + 1],
-      ]
-      for (const neighbor of neighbors) {
-        if (!this.isLandPassable(neighbor)) continue
-        const key = `${neighbor.i}:${neighbor.j}`
-        if (visited.has(key)) continue
-        visited.add(key)
-        queue.push({ cell: neighbor, distance: distance + 1 })
-      }
-    }
-
+    const result = this.traversal.search(map.grid, start, maxVisited, cell => this.isLandPassable(cell), goal)
     return {
-      reachable: false,
-      reason: visited.size >= maxVisited ? 'land_search_cap' : 'no_land_path',
-      distance: Infinity,
-      visited: visited.size,
+      reachable: result.found,
+      reason: result.found ? 'land_path' : result.visited >= maxVisited ? 'land_search_cap' : 'no_land_path',
+      distance: result.distance,
+      visited: result.visited,
     }
   }
 
@@ -636,30 +594,14 @@ export class AIStrategy {
     if (!this.isWaterCell(startCell) || !this.isWaterCell(targetCell)) return false
     if (startCell === targetCell) return true
 
-    const targetKey = `${targetCell.i}:${targetCell.j}`
-    const visited = new Set<string>([`${startCell.i}:${startCell.j}`])
-    const queue = [startCell]
-
-    for (let index = 0; index < queue.length && visited.size < cap; index++) {
-      const cell = queue[index]
-      const neighbors = [
-        grid[cell.i - 1]?.[cell.j],
-        grid[cell.i + 1]?.[cell.j],
-        grid[cell.i]?.[cell.j - 1],
-        grid[cell.i]?.[cell.j + 1],
-      ]
-
-      for (const neighbor of neighbors) {
-        if (!this.isOpenWaterCell(neighbor) && neighbor !== targetCell) continue
-        const key = `${neighbor.i}:${neighbor.j}`
-        if (visited.has(key)) continue
-        if (key === targetKey) return true
-        visited.add(key)
-        queue.push(neighbor)
-      }
-    }
-
-    return false
+    return this.traversal.search(
+      grid,
+      startCell,
+      cap,
+      cell => this.isOpenWaterCell(cell) || cell === targetCell,
+      targetCell,
+      true
+    ).found
   }
 
   getBestFishForBoat(

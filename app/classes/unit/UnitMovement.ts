@@ -104,7 +104,9 @@ export class UnitMovement {
     )
     if (!targets.length) return false
 
-    const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unitAsInstance, targets)
+    const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unitAsInstance, targets, 6, candidate =>
+      actions.some(action => unit.getActionCondition?.(candidate, action) && this.isUnitAtDest(action, candidate))
+    )
     if (!target) return false
 
     const action = actions.find(candidate => unit.getActionCondition?.(target.instance, candidate))
@@ -222,19 +224,29 @@ export class UnitMovement {
     unit.handleChangeDest?.()
     unit.stopInterval?.()
     unit.blockedGatherApproach = null
+    unit.path = []
     let path: RuntimeCell[] = []
-    if (!dest || isDestroyedEntity(dest) || unit.isDead || !map) return
+    if (unit.isDead || !map) return
+    if (!dest || isDestroyedEntity(dest)) {
+      unit.stop?.()
+      return
+    }
     if (!action) {
       unit.previousDest = null
       unit.previousWork = null
+      unit.buildQueue = []
+    }
+    unit.setDest?.(dest)
+    unit.action = action
+    if (action && isRuntimeEntity(dest) && !unit.getActionCondition?.(dest, action)) {
+      unit.affectNewDest?.()
+      return
     }
     if (
       unit.isUnitAtDest?.(action, dest) &&
       (!map.grid[unit.i][unit.j].solid ||
         (map.grid[unit.i][unit.j].solid && map.grid[unit.i][unit.j].has?.label === unit.label))
     ) {
-      unit.setDest?.(dest)
-      unit.action = action
       unit.degree = getInstanceDegree(unit, dest.x, dest.y)
       unit.getAction?.(action ?? '')
       return
@@ -245,8 +257,11 @@ export class UnitMovement {
       if (destCell.solid) {
         path = getInstanceClosestFreeCellPath<RuntimeCell>(unit, dest, map)
         if (!path.length && unit.work) {
-          unit.action = action
-          if (allowBlockedGatherApproach && isRuntimeEntity(dest) && this.approachBlockedGatherTarget(dest, action ?? ''))
+          if (
+            allowBlockedGatherApproach &&
+            isRuntimeEntity(dest) &&
+            this.approachBlockedGatherTarget(dest, action ?? '')
+          )
             return
           if (action === ACTION_TYPES.delivery) {
             unit.stop?.()
@@ -258,8 +273,11 @@ export class UnitMovement {
       } else if (!allowWaterCellCategory && destCell.category === 'Water') {
         const approach = this.findClosestReachableCellNearTarget(dest, 1, true)
         if (!approach) {
-          unit.action = action
-          if (allowBlockedGatherApproach && isRuntimeEntity(dest) && this.approachBlockedGatherTarget(dest, action ?? ''))
+          if (
+            allowBlockedGatherApproach &&
+            isRuntimeEntity(dest) &&
+            this.approachBlockedGatherTarget(dest, action ?? '')
+          )
             return
           action ? unit.affectNewDest?.() : unit.stop?.()
           return
@@ -268,8 +286,6 @@ export class UnitMovement {
           unit.sendToEvt?.(approach.cell, null)
           return
         }
-        unit.setDest?.(dest)
-        unit.action = action
         if (approach.path.length) {
           unit.setPath?.(approach.path)
         } else {
@@ -283,11 +299,8 @@ export class UnitMovement {
       path = getInstancePath(unit, dest.i, dest.j, map)
     }
     if (path.length) {
-      unit.setDest?.(dest)
-      unit.action = action
       unit.setPath?.(path)
     } else {
-      unit.action = action
       if (allowBlockedGatherApproach && isRuntimeEntity(dest) && this.approachBlockedGatherTarget(dest, action ?? ''))
         return
       if (action === ACTION_TYPES.delivery) {
@@ -336,6 +349,10 @@ export class UnitMovement {
     const nextCell = map.grid[next.i][next.j]
     const dest = unit.dest
     if (!dest || isDestroyedEntity(dest)) {
+      unit.affectNewDest?.()
+      return
+    }
+    if (unit.action && isRuntimeEntity(dest) && !unit.getActionCondition?.(dest, unit.action)) {
       unit.affectNewDest?.()
       return
     }
@@ -413,14 +430,57 @@ export class UnitMovement {
     }
   }
 
+  private continueChangedTarget(dest: RuntimeEntity | null): boolean {
+    const unit = this.unit
+    // Resolve the current task before searching for another target. Both arrival
+    // and active work come through here when the target changes state.
+    if (
+      unit.action === ACTION_TYPES.hunt &&
+      dest?.family === FAMILY_TYPES.animal &&
+      !dest.isDead &&
+      !dest.isDestroyed &&
+      (dest.hitPoints ?? 0) <= 0
+    ) {
+      dest.die?.()
+    }
+    if (unit.action === ACTION_TYPES.hunt && dest && unit.getActionCondition?.(dest, ACTION_TYPES.takemeat)) {
+      unit.previousDest ? unit.goBackToPrevious?.() : unit.sendToTakeMeat(dest, true)
+      return true
+    }
+    if (
+      unit.action === ACTION_TYPES.build &&
+      dest &&
+      !unit.getActionCondition?.(dest, ACTION_TYPES.build) &&
+      'isBuilt' in dest &&
+      dest.isBuilt &&
+      !dest.isDead &&
+      !dest.isDestroyed
+    ) {
+      if (unit.continueBuildingQueue?.()) return true
+      if (dest.type === BUILDING_TYPES.farm && unit.getActionCondition?.(dest, ACTION_TYPES.farm)) {
+        unit.sendToFarm(dest, true)
+        return true
+      }
+    }
+    if (unit.action === ACTION_TYPES.delivery) {
+      unit.sendToDelivery?.()
+      return true
+    }
+    return false
+  }
+
   affectNewDest() {
     const unit = this.unit
     unit.stopInterval?.()
+    unit.path = []
+    unit.blockedGatherApproach = null
     if (!unit.action) {
       unit.stop?.()
       return
     }
     const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
+    if (this.continueChangedTarget(dest)) return
+
     const queuedBuildInterrupted =
       unit.work === WORK_TYPES.builder && unit.action === ACTION_TYPES.build && (unit.buildQueue?.length ?? 0) > 0
     if (queuedBuildInterrupted) {
@@ -456,10 +516,17 @@ export class UnitMovement {
         Boolean(unit.getActionCondition?.(instance, ACTION_TYPES.build))
       )
       if (targets.length) {
-        const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unitAsInstance, targets)
+        const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unitAsInstance, targets, 6, candidate =>
+          this.isUnitAtDest(ACTION_TYPES.build, candidate)
+        )
         if (target) {
           unit.setDest?.(target.instance)
-          unit.setPath?.(target.path)
+          if (this.isUnitAtDest(ACTION_TYPES.build, target.instance)) {
+            unit.degree = getInstanceDegree(unit, target.instance.x, target.instance.y)
+            unit.getAction?.(ACTION_TYPES.build)
+          } else {
+            unit.setPath?.(target.path)
+          }
           return
         }
       }
@@ -519,16 +586,18 @@ export class UnitMovement {
       (unit.action === ACTION_TYPES.takemeat || unit.action === ACTION_TYPES.hunt)
     ) {
       handleSuccess = Boolean(unit.handleAffectNewDestHunter?.())
-    } else if (!dest || dest.family !== FAMILY_TYPES.animal) {
+    } else {
       const unitAsInstance = unit
       const targets = findInstancesInSight<UnitEntity, RuntimeEntity>(unitAsInstance, instance =>
         Boolean(unit.getActionCondition?.(instance))
       )
       if (targets.length) {
-        const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unitAsInstance, targets)
+        const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unitAsInstance, targets, 6, candidate =>
+          this.isUnitAtDest(unit.action, candidate)
+        )
         if (target) {
           unit.setDest?.(target.instance)
-          if (instanceContactInstance(unitAsInstance, target.instance)) {
+          if (this.isUnitAtDest(unit.action, target.instance)) {
             unit.degree = getInstanceDegree(unitAsInstance, target.instance.x, target.instance.y)
             unit.getAction?.(unit.action)
             return

@@ -62,9 +62,9 @@ export class Cell extends Container implements RuntimeCell, FogCellLike, Terrain
   waterBorder: boolean
   z: number
   viewed: boolean
-  viewBy: Set<VisionViewerRef>
+  private viewers?: Set<VisionViewerRef>
   has: RuntimeEntity | null
-  corpses: Set<RuntimeEntity>
+  private corpseSet?: Set<RuntimeEntity>
   fogSprites: FogSpriteMemory[]
   _hasFog: boolean
   terrainTextureName: string
@@ -77,6 +77,25 @@ export class Cell extends Container implements RuntimeCell, FogCellLike, Terrain
     deepWaterBorders: Set<string> | null
     relief: { index: number; elevation: number } | null
     waterBorder: { resourceName: string; index: number } | null
+  }
+
+  get viewBy(): Set<VisionViewerRef> {
+    return (this.viewers ??= new Set())
+  }
+  set viewBy(value: Set<VisionViewerRef> | undefined) {
+    this.viewers = value
+  }
+  peekViewBy(): Set<VisionViewerRef> | undefined {
+    return this.viewers
+  }
+  get corpses(): Set<RuntimeEntity> {
+    return (this.corpseSet ??= new Set())
+  }
+  set corpses(value: Set<RuntimeEntity> | undefined) {
+    this.corpseSet = value
+  }
+  peekCorpses(): Set<RuntimeEntity> | undefined {
+    return this.corpseSet
   }
 
   constructor(options: CellOptions, context: CellContext) {
@@ -96,9 +115,7 @@ export class Cell extends Container implements RuntimeCell, FogCellLike, Terrain
     this.waterBorder = false
     this.z = 0
     this.viewed = false
-    this.viewBy = new Set()
     this.has = null
-    this.corpses = new Set()
     this.fogSprites = []
     this._hasFog = false
     this.i = options.i
@@ -167,7 +184,7 @@ export class Cell extends Container implements RuntimeCell, FogCellLike, Terrain
     if (this.has) {
       this._updateChild(this.has)
     }
-    for (const corpse of this.corpses) {
+    for (const corpse of this.corpseSet || []) {
       this._updateChild(corpse)
     }
   }

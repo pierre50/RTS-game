@@ -1,6 +1,11 @@
 import { Assets } from 'pixi.js'
 import type { ContainerChild } from 'pixi.js'
-import { cartesianToIsometric, getDeterministicCellVariant, textureRefToString, updateInstanceRenderVisibility } from '../../lib'
+import {
+  cartesianToIsometric,
+  getDeterministicCellVariant,
+  textureRefToString,
+  updateInstanceRenderVisibility,
+} from '../../lib'
 import { CELL_DEPTH, FAMILY_TYPES, LABEL_TYPES } from '../../constants'
 import type { RuntimeEntity } from '../../types/entities'
 import type { FogSpriteMemory, RuntimeCell } from '../../types/map'
@@ -59,9 +64,9 @@ export class GenerationCell implements RuntimeCell {
   border: boolean
   waterBorder: boolean
   viewed: boolean
-  viewBy: Set<VisionViewerRef>
+  private viewers?: Set<VisionViewerRef>
   has: RuntimeEntity | null
-  corpses: Set<RuntimeEntity>
+  private corpseSet?: Set<RuntimeEntity>
   fogSprites: FogSpriteMemory[]
   children: TerrainDecoration[]
   terrainSet: ContainerChild | null
@@ -78,6 +83,25 @@ export class GenerationCell implements RuntimeCell {
   cellFog: CellFog | null
   isGenerationCell: boolean
 
+  get viewBy(): Set<VisionViewerRef> {
+    return (this.viewers ??= new Set())
+  }
+  set viewBy(value: Set<VisionViewerRef> | undefined) {
+    this.viewers = value
+  }
+  peekViewBy(): Set<VisionViewerRef> | undefined {
+    return this.viewers
+  }
+  get corpses(): Set<RuntimeEntity> {
+    return (this.corpseSet ??= new Set())
+  }
+  set corpses(value: Set<RuntimeEntity> | undefined) {
+    this.corpseSet = value
+  }
+  peekCorpses(): Set<RuntimeEntity> | undefined {
+    return this.corpseSet
+  }
+
   constructor(options: GenerationCellOptions, context: GenerationCellContext) {
     this.context = context
     this.map = context.map
@@ -92,9 +116,7 @@ export class GenerationCell implements RuntimeCell {
     this.border = false
     this.waterBorder = false
     this.viewed = false
-    this.viewBy = new Set()
     this.has = null
-    this.corpses = new Set()
     this.fogSprites = []
     this.children = []
     this.terrainSet = null
@@ -127,7 +149,7 @@ export class GenerationCell implements RuntimeCell {
     if (!map.revealEverything && !player.views.isViewed(this.i, this.j)) return
     this.visible = true
     if (this.has) this._updateChild(this.has)
-    for (const corpse of this.corpses) this._updateChild(corpse)
+    for (const corpse of this.corpseSet || []) this._updateChild(corpse)
   }
 
   place(entity: RuntimeEntity): void {

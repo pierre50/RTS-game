@@ -77,16 +77,20 @@ export class TopbarView {
     RESOURCE_NAMES.forEach(prop => {
       const resourcePlayer = player as ResourcePlayer | null
       const val = Math.min(resourcePlayer?.[prop] || 0, 99999)
-      this.resourceEls[prop].textContent = String(val)
+      const text = String(val)
+      if (this.resourceEls[prop].textContent !== text) this.resourceEls[prop].textContent = text
     })
     const age = (player as ResourcePlayer | null)?.age || 0
-    this.menu.age.textContent = t(AGE_LABEL_KEYS[Math.max(0, Math.min(age, 3))])
+    const ageText = t(AGE_LABEL_KEYS[Math.max(0, Math.min(age, 3))])
+    if (this.menu.age.textContent !== ageText) this.menu.age.textContent = ageText
     this.updateAgeTheme(age)
   }
 
   updateAgeTheme(age = 0): void {
+    const ageClass = `ui-age-${Math.max(0, Math.min(age, 3))}`
+    if (this.menu.gameHud.classList.contains(ageClass)) return
     this.menu.gameHud.classList.remove('ui-age-0', 'ui-age-1', 'ui-age-2', 'ui-age-3')
-    this.menu.gameHud.classList.add(`ui-age-${Math.max(0, Math.min(age, 3))}`)
+    this.menu.gameHud.classList.add(ageClass)
   }
 
   destroy(): void {

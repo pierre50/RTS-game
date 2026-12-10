@@ -1,3 +1,4 @@
+import { getAtlasFrames, getSortedTextureNames } from '../lib/graphics/frameCache'
 import { AnimatedSprite, Assets, Container } from 'pixi.js'
 import {
   degreesToRadians,
@@ -64,14 +65,6 @@ function getDirectionalFrameIndex(projectile: RuntimeProjectile, direction: stri
   }
 
   return DIRECTIONAL_FRAME_INDEX[direction] ?? 0
-}
-
-function getSortedTextureNames(textures: Record<string, Texture>) {
-  return Object.keys(textures).sort((a, b) => {
-    const na = parseInt(a.split('_')[0], 10)
-    const nb = parseInt(b.split('_')[0], 10)
-    return na - nb
-  })
 }
 
 function applyTextureAnchor(sprite: Pick<AnimatedSprite, 'anchor'>, texture?: ProjectileTexture) {
@@ -244,7 +237,7 @@ export class Projectile extends Container {
     const textureNames = getSortedTextureNames(spritesheet.textures)
 
     if (this.isAnimated) {
-      const textures = textureNames.map(name => spritesheet.textures[name])
+      const textures = getAtlasFrames<Texture>(spritesheet.textures)
       const directionalAnimation = getDirectionalAnimation(this as RuntimeProjectile, textures, degree)
       const sprite = new AnimatedSprite(directionalAnimation?.textures ?? textures) as ProjectileSprite
       bindAnimatedSpriteToTicker(sprite, this.context.app)

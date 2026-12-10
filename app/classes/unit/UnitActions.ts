@@ -1,7 +1,6 @@
 import { Assets } from 'pixi.js'
 import {
   ACTION_TYPES,
-  BUILDING_TYPES,
   FAMILY_TYPES,
   LOADING_FOOD_TYPES,
   LOADING_TYPES,
@@ -80,13 +79,17 @@ function removeFromOwnerList(
   const list = ownerList(owner, key)
   if (!Array.isArray(list)) return
   const index = list.indexOf(instance)
-  if (index >= 0) list.splice(index, 1)
+  if (index >= 0) {
+    list.splice(index, 1)
+    if (key === 'units') owner?.invalidateUnitIndex?.()
+  }
 }
 
 function addToOwnerList(owner: PlayerLike | null | undefined, key: 'units' | 'buildings', instance: RuntimeEntity) {
   const list = ownerList(owner, key)
   if (!Array.isArray(list) || list.includes(instance)) return
   list.push(instance)
+  if (key === 'units') owner?.invalidateUnitIndex?.()
 }
 
 function isConvertibleEntity(target: RuntimeEntity): target is ConvertibleEntity {
@@ -202,6 +205,8 @@ export class UnitActions {
       t.assetType = t.assetType || (isTower(t) ? getTowerType(oldOwner) : t.type)
       removeFromOwnerList(oldOwner, 'buildings', t)
       addToOwnerList(newOwner, 'buildings', t)
+      oldOwner.invalidateBuildingIndex?.()
+      newOwner.invalidateBuildingIndex?.()
       if (t.increasePopulation && t.populationCapacityApplied) {
         oldOwner.populationMax = Math.max(0, oldOwner.populationMax - t.increasePopulation)
         newOwner.populationMax += t.increasePopulation
@@ -373,7 +378,7 @@ export class UnitActions {
     switch (name) {
       case ACTION_TYPES.delivery: {
         if (!unit.getActionCondition?.(unit.dest, unit.action ?? undefined)) {
-          unit.stop?.()
+          unit.affectNewDest?.()
           return
         }
         const resourceKey = getPlayerResourceKey(unit.loadingType)
@@ -532,11 +537,6 @@ export class UnitActions {
           () => {
             const dest = isBuildingEntity(unit.dest) ? unit.dest : null
             if (!unit.getActionCondition?.(dest)) {
-              if (dest?.isBuilt && unit.continueBuildingQueue?.()) return
-              if (dest?.type === BUILDING_TYPES.farm && !dest.isUsedBy) {
-                unit.sendToFarm?.(dest, true)
-                return
-              }
               unit.affectNewDest?.()
               return
             }
@@ -558,12 +558,7 @@ export class UnitActions {
               if (!dest.isBuilt) {
                 dest.updateHitPoints?.(unit.action ?? '')
                 dest.isBuilt = true
-                if (dest.type === BUILDING_TYPES.farm && !dest.isUsedBy) {
-                  unit.sendToFarm?.(dest, true)
-                  return
-                }
               }
-              if (unit.continueBuildingQueue?.()) return
               unit.affectNewDest?.()
             }
           },
@@ -690,24 +685,10 @@ export class UnitActions {
           unit.affectNewDest?.()
           return
         }
-        const huntDest = isRuntimeEntity(unit.dest) ? unit.dest : null
-        if (!huntDest) {
-          unit.affectNewDest?.()
-          return
-        }
-        if (huntDest.isDead) {
-          unit.previousDest ? unit.goBackToPrevious?.() : unit.sendToTakeMeat?.(huntDest)
-          return
-        }
         unit.setTextures?.(SHEET_TYPES.action)
         sprite.onLoop = () => {
           const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
           if (!unit.getActionCondition?.(dest)) {
-            if (dest && (dest.hitPoints ?? 0) <= 0) {
-              dest.die?.()
-              unit.previousDest ? unit.goBackToPrevious?.() : unit.sendToTakeMeat?.(dest)
-              return
-            }
             unit.affectNewDest?.()
             return
           }

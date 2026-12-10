@@ -1,4 +1,5 @@
 import { Texture } from 'pixi.js'
+import { getAtlasIndex } from './frameCache'
 import type { HitAreaLike, SpritesheetLike } from '../../types/pixi'
 
 type TextureWithHitArea = Texture & { hitArea?: HitAreaLike; textureCacheIds?: string[] }
@@ -15,14 +16,6 @@ function padFrame(frame: number): string {
   return String(frame).padStart(3, '0')
 }
 
-function getFrameIndex(textureName: string): number {
-  return parseInt(textureName.split('_')[0], 10)
-}
-
-function getSortedTextureNames(textures: Record<string, TextureWithHitArea>): string[] {
-  return Object.keys(textures).sort((a, b) => getFrameIndex(a) - getFrameIndex(b))
-}
-
 export function getTextureByFrame(
   sheetId: string,
   frameIndex: number | string,
@@ -35,7 +28,7 @@ export function getTextureByFrame(
     throw new Error(`Spritesheet for ID "${sheetId}" not found in assets.`)
   }
 
-  const textureName = getSortedTextureNames(spritesheet.textures).find(name => getFrameIndex(name) === normalizedFrameIndex)
+  const textureName = getAtlasIndex(spritesheet.textures).byFrame.get(normalizedFrameIndex)
   const texture = textureName ? spritesheet.textures[textureName] : undefined
 
   if (!texture || !textureName) {

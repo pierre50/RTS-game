@@ -12,7 +12,12 @@ function loadModule(relativePath, mocks = {}) {
     presets: [['@babel/preset-env', { targets: { node: 'current' }, modules: 'commonjs' }], '@babel/preset-typescript'],
   })
   const module = { exports: {} }
-  const localRequire = request => (Object.hasOwn(mocks, request) ? mocks[request] : require(request))
+  const localRequire = request => {
+    if (Object.hasOwn(mocks, request)) return mocks[request]
+    if (/\/(frameCache|SpatialIndex|Traversal|RevisionSet)$/.test(request))
+      return require('./helpers/load-ts.cjs')(path.resolve(path.dirname(filename), request + '.ts'))
+    return require(request)
+  }
   new Function('module', 'exports', 'require', code)(module, module.exports, localRequire)
   return module.exports
 }

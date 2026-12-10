@@ -231,6 +231,7 @@ export class BuildingProduction {
     for (const [key, value] of Object.entries(data)) {
       ;(building as DynamicBuildingState)[key] = value
     }
+    building.owner.invalidateBuildingIndex?.()
     const assets = getBuildingAsset(building.type, building.owner, Assets)
     building.sprite.texture = getTexture(assets.images!.final as string, Assets)
     building.sprite.anchor.set(building.sprite.texture.defaultAnchor!.x, building.sprite.texture.defaultAnchor!.y)

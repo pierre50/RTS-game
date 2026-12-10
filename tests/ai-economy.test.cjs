@@ -65,6 +65,8 @@ function loadAIEconomy(libOverrides = {}) {
         ...libOverrides,
       }
     }
+    if (/\/(frameCache|SpatialIndex|Traversal|RevisionSet)$/.test(request))
+      return require('./helpers/load-ts.cjs')(path.resolve(path.dirname(filename), request + '.ts'))
     return require(request)
   }
   new Function('module', 'exports', 'require', code)(module, module.exports, localRequire)
@@ -198,6 +200,95 @@ function createGrid(size, waterCells = []) {
     }))
   )
 }
+
+function fishingCacheScenario({ cached = true, blockAfterOrder = false, twoFish = false, throwOnOrder = false } = {}) {
+  let pathCalls = 0,
+    blocked = false
+  const { AIEconomy } = loadAIEconomy({
+    getInstancePath: (unit, i, j) => {
+      pathCalls++
+      if (blocked || (unit.label === 'first' && i >= 6)) return []
+      return [{ i, j }]
+    },
+  })
+  const fish = [{ label: 'near', i: 3, j: 3, quantity: 250 }]
+  if (twoFish) fish.push({ label: 'far', i: 7, j: 7, quantity: 250 })
+  const orders = []
+  const available = ['first', 'second'].slice(0, twoFish ? 2 : 1).map(label => ({
+    label,
+    i: 0,
+    j: 0,
+    inactif: true,
+    sendToFish: target => {
+      orders.push([label, target.label])
+      if (blockAfterOrder) blocked = true
+      if (throwOnOrder) throw new Error('test command failure')
+    },
+  }))
+  const ai = {
+    buildingsByTypes: () => [],
+    config: {},
+    context: {
+      map: {
+        grid: createGrid(
+          10,
+          fish.map(f => [f.i, f.j])
+        ),
+      },
+    },
+    foundedAnimals: new Set(),
+    foundedBerrybushs: new Set(),
+    foundedDeadAnimals: new Set(),
+    foundedFish: new Set(fish),
+    getHomeAnchor: () => null,
+  }
+  const economy = new AIEconomy(ai)
+  economy.getFoodWorkerTargets = () => ({ berry: 0, carcass: 0, farm: 0, fish: available.length, hunt: 0 })
+  if (!cached) {
+    const original = economy.getReachableFishShoreCell.bind(economy)
+    economy.getReachableFishShoreCell = (...args) => {
+      economy.fishShoreCache?.clear()
+      return original(...args)
+    }
+  }
+  return {
+    economy,
+    available,
+    fish,
+    orders,
+    count: () => pathCalls,
+    run: () => economy.assignFoodSources(available, {}, { maxVillagersOnFood: 2 }, []),
+  }
+}
+
+test('fishing planning reuses shore paths without changing its chosen target', () => {
+  const before = fishingCacheScenario({ cached: false }),
+    after = fishingCacheScenario()
+  assert.equal(after.run(), before.run())
+  assert.deepEqual(after.orders, before.orders)
+  assert.equal(after.count() * 2, before.count(), 'the census and first assignment should share their paths')
+  const count = after.count()
+  after.economy.getReachableFishShoreCell(after.fish[0], { i: 0, j: 0 })
+  assert.ok(after.count() > count, 'results must not survive the assignment pass')
+})
+
+test('fishing clears previously planned paths before orders can change obstacles', () => {
+  const before = fishingCacheScenario({ cached: false, blockAfterOrder: true, twoFish: true })
+  const after = fishingCacheScenario({ blockAfterOrder: true, twoFish: true })
+  assert.equal(after.run(), before.run())
+  assert.deepEqual(after.orders, [['first', 'near']])
+  assert.deepEqual(after.orders, before.orders)
+  assert.equal(after.available.length, before.available.length)
+})
+
+test('fishing cache is discarded when a command throws', () => {
+  const scenario = fishingCacheScenario({ throwOnOrder: true })
+  assert.throws(scenario.run, /test command failure/)
+  const count = scenario.count()
+  scenario.economy.getReachableFishShoreCell(scenario.fish[0], { i: 0, j: 0 })
+  assert.ok(scenario.count() > count)
+  assert.equal(scenario.economy.fishShoreCache, undefined)
+})
 
 test('villager economy rejects fish with no reachable shore cell', () => {
   const { AIEconomy } = loadAIEconomy()

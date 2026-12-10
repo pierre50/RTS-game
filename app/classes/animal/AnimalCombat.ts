@@ -62,7 +62,9 @@ export class AnimalCombat {
       animal.getActionCondition(instance)
     )
     if (targets.length) {
-      const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(animal, targets)
+      const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(animal, targets, 6, candidate =>
+        instanceContactInstance(animal, candidate)
+      )
       if (target) {
         animal.setDest(target.instance)
         if (instanceContactInstance(animal, target.instance)) {

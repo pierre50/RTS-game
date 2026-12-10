@@ -412,8 +412,42 @@ export class Player implements PlayerLike {
     const { context } = this
     const building = context.map.addChild(new Building({ ...options, owner: this }, context))
     this.buildings.push(building)
+    this.invalidateBuildingIndex()
     updateWallAndNeighbours(building)
     canUpdateMinimap(building, context.player) && context.menu.updatePlayerMiniMapEvt(this)
     return building
+  }
+
+  buildingCollectionVersion = 0
+
+  private unitCollectionVersion = 0
+  private unitLabelIndex?: { source: UnitEntity[]; version: number; length: number; labels: Map<string, UnitEntity[]> }
+
+  invalidateUnitIndex(): void {
+    this.unitCollectionVersion++
+  }
+
+  getLivingUnitByLabel(label: string): UnitEntity | undefined {
+    let index = this.unitLabelIndex
+    if (
+      !index ||
+      index.source !== this.units ||
+      index.version !== this.unitCollectionVersion ||
+      index.length !== this.units.length
+    ) {
+      const labels = new Map<string, UnitEntity[]>()
+      for (const unit of this.units) {
+        let matches = labels.get(unit.label)
+        if (!matches) labels.set(unit.label, (matches = []))
+        matches.push(unit)
+      }
+      index = { source: this.units, version: this.unitCollectionVersion, length: this.units.length, labels }
+      this.unitLabelIndex = index
+    }
+    return index.labels.get(label)?.find(unit => !unit.isDead && !unit.isDestroyed)
+  }
+
+  invalidateBuildingIndex(): void {
+    this.buildingCollectionVersion++
   }
 }

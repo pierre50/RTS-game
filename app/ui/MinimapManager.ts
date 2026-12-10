@@ -20,6 +20,8 @@ function isResourceEntity(instance: RuntimeEntity | null | undefined): instance 
 }
 
 export class MinimapManager {
+  private layerCommands = new WeakMap<HTMLCanvasElement, Array<string | number>>()
+  private minimapParams?: { size: number; alpha: number; factor: number; translate: number }
   menu: MinimapHostLike
   miniMapAlpha: number
   updatePlayerMiniMap: (owner: PlayerLike) => void
@@ -45,9 +47,12 @@ export class MinimapManager {
   }
 
   getMinimapParams(): { factor: number; translate: number } {
+    const size = this.menu.context.map.size
+    if (this.minimapParams?.size === size && this.minimapParams.alpha === this.miniMapAlpha) return this.minimapParams
     const factor = this.getMinimapFactor() / this.miniMapAlpha
-    const translate = (CELL_WIDTH / 2 + (this.menu.context.map.size * CELL_WIDTH) / 2) / 2 / factor
-    return { factor, translate }
+    const translate = (CELL_WIDTH / 2 + (size * CELL_WIDTH) / 2) / 2 / factor
+    this.minimapParams = { size, alpha: this.miniMapAlpha, factor, translate }
+    return this.minimapParams
   }
 
   initMiniMap(): void {
@@ -151,6 +156,7 @@ export class MinimapManager {
     const { map } = menu.context
     if (!map.showResources) return
 
+    this.layerCommands.delete(menu.resourcesMinimap)
     const context = menu.resourcesMinimap.getContext('2d')!
     const { factor, translate } = this.getMinimapParams()
     const squareSize = 4
@@ -172,21 +178,44 @@ export class MinimapManager {
     const { factor, translate } = this.getMinimapParams()
     const squareSize = 4
 
-    context.clearRect(-translate, 0, canvas.width, canvas.height)
-    if (!map.showResources) return
+    const commands: Array<string | number> = []
+    if (map.showResources) {
+      map.resources.forEach(resource => {
+        if (resource.color && (player?.views?.isViewed(resource.i, resource.j) || map.revealEverything)) {
+          commands.push(
+            resource.x / factor - squareSize / 2 + translate,
+            resource.y / factor - squareSize / 2,
+            squareSize,
+            squareSize,
+            resource.color
+          )
+        }
+      })
+    }
+    this.drawRectangleLayer(canvas, context, translate, commands)
+  }
 
-    map.resources.forEach(resource => {
-      if (resource.color && (player?.views?.isViewed(resource.i, resource.j) || map.revealEverything)) {
-        canvasDrawRectangle(
-          context,
-          resource.x / factor - squareSize / 2 + translate,
-          resource.y / factor - squareSize / 2,
-          squareSize,
-          squareSize,
-          resource.color
-        )
-      }
-    })
+  private drawRectangleLayer(
+    canvas: HTMLCanvasElement,
+    context: CanvasRenderingContext2D,
+    translate: number,
+    commands: Array<string | number>
+  ): void {
+    const signature = [canvas.width, canvas.height, translate, ...commands]
+    const previous = this.layerCommands.get(canvas)
+    if (previous?.length === signature.length && previous.every((value, index) => value === signature[index])) return
+    context.clearRect(-translate, 0, canvas.width, canvas.height)
+    for (let index = 0; index < commands.length; index += 5) {
+      canvasDrawRectangle(
+        context,
+        commands[index] as number,
+        commands[index + 1] as number,
+        commands[index + 2] as number,
+        commands[index + 3] as number,
+        commands[index + 4] as string
+      )
+    }
+    this.layerCommands.set(canvas, signature)
   }
 
   updateCameraMiniMapEvt(): void {
@@ -232,34 +261,31 @@ export class MinimapManager {
       menu.bottombarMap.appendChild(canvas)
     }
 
-    context.clearRect(-translate, 0, canvas.width, canvas.height)
-
+    const commands: Array<string | number> = []
     const isVisible = (instance: RuntimeEntity) => map.revealEverything || playerCanSeeInstance(instance, player)
-
-    owner.buildings.forEach(building => {
-      if (!isVisible(building)) return
+    for (const building of owner.buildings) {
+      if (!isVisible(building)) continue
       const { x, y, size = 0, selected } = building
       const finalSize = squareSize + size
-      canvasDrawRectangle(
-        context,
+      commands.push(
         x / factor - finalSize / 2 + translate,
         y / factor - finalSize / 2,
         finalSize,
         finalSize,
         selected ? 'white' : color
       )
-    })
-    owner.units.forEach(unit => {
-      if (!isVisible(unit)) return
+    }
+    for (const unit of owner.units) {
+      if (!isVisible(unit)) continue
       const { x, y, selected } = unit
-      canvasDrawRectangle(
-        context,
+      commands.push(
         x / factor - squareSize / 2 + translate,
         y / factor - squareSize / 2,
         squareSize,
         squareSize,
         selected ? 'white' : color
       )
-    })
+    }
+    this.drawRectangleLayer(canvas, context, translate, commands)
   }
 }

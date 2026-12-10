@@ -206,6 +206,7 @@ export type AIStrategyPlayerLike = {
   }
   techs: Record<string, AITechConfig>
   units: AIEntityLike[]
+  getLivingUnitByLabel?: (label: string) => AIEntityLike | undefined
   buildings: AIBuildingLike[]
   context: { map: RuntimeMap }
   economy: AIEconomyLike
@@ -238,6 +239,7 @@ export type AIStrategyPlayerLike = {
   buildingsByTypes(types: string[]): AIBuildingLike[]
   getLivingUnitsByType(type: string): AIEntityLike[]
   getEnemyMemories(options?: EnemyMemoryOptions): AIMemoryLike[]
+  isKnownLocationSafe?(position: AIGridPosition): boolean
   getFreshEnemyInstances?(options?: EnemyMemoryOptions): AIEntityLike[]
   getNow(): number
   isEnemy(owner?: PlayerLike | null): boolean

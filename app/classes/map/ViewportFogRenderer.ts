@@ -181,9 +181,20 @@ export class ViewportFogRenderer {
         this._erase(renderer, this._visibleErase, this.fogTexture, this._fogEraseContainer)
       }
 
-      performanceMonitor?.measure?.('fog.viewport.base', renderBase) ?? renderBase()
-      performanceMonitor?.measure?.('fog.viewport.drawCells', drawCells) ?? drawCells()
-      performanceMonitor?.measure?.('fog.viewport.erase', eraseMasks) ?? eraseMasks()
+      if (performanceMonitor?.measure) {
+        performanceMonitor.measure('fog.viewport.base', renderBase)
+        performanceMonitor.measure('fog.viewport.drawCells', drawCells)
+        performanceMonitor.measure('fog.viewport.erase', () => {
+          eraseMasks()
+          // Keep the existing compositing coverage at shape edges. Unlike the
+          // cleared base and rebuilt geometry, erase passes are not idempotent.
+          eraseMasks()
+        })
+      } else {
+        renderBase()
+        drawCells()
+        eraseMasks()
+      }
 
       this.dirty = false
     } finally {

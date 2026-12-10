@@ -1,4 +1,6 @@
+import { SpatialIndex } from '../lib/SpatialIndex'
 import { ACTION_TYPES, BUILDING_TYPES, FAMILY_TYPES, UNIT_TYPES, WORK_TYPES } from '../constants'
+import { RevisionSet } from '../lib/RevisionSet'
 import { getCellsAroundPoint, getClosestInstance, getGaiaAnimals, getInstancePath, instancesDistance } from '../lib'
 import type { RuntimeCell, RuntimeMap } from '../types/map'
 import type {
@@ -29,6 +31,9 @@ export class AIEconomy {
   ai: AIStrategyPlayerLike
   _exploredAll: boolean
   _unexploredScanIndex: number
+  // Exists only inside one synchronous food-assignment pass. Every order/stop
+  // clears it before callbacks can change occupancy, destinations or resources.
+  private fishShoreCache?: Map<AIEntityLike, Map<AIEntityLike, RuntimeCell | null>>
 
   constructor(ai: AIStrategyPlayerLike) {
     this.ai = ai
@@ -66,17 +71,26 @@ export class AIEconomy {
   }
 
   getWorkerSnapshot(villagers: AIEntityLike[]): AIWorkerSnapshot {
-    const byWork = (works: string[]) => villagers.filter(v => !v.inactif && works.includes(v.work || ''))
-    const inactifVillagers = villagers.filter(v => v.inactif && v.action !== ACTION_TYPES.attack)
-
-    const villagersForaging = byWork([WORK_TYPES.forager])
-    const villagersHunting = byWork([WORK_TYPES.hunter])
-    const villagersFarming = byWork([WORK_TYPES.farmer])
-    const villagersFishing = byWork([WORK_TYPES.fisher])
+    const byWork = new Map<string, AIEntityLike[]>()
+    const inactifVillagers: AIEntityLike[] = []
+    for (const villager of villagers) {
+      if (villager.inactif) {
+        if (villager.action !== ACTION_TYPES.attack) inactifVillagers.push(villager)
+      } else {
+        const work = villager.work || ''
+        let workers = byWork.get(work)
+        if (!workers) byWork.set(work, (workers = []))
+        workers.push(villager)
+      }
+    }
+    const villagersForaging = byWork.get(WORK_TYPES.forager) || []
+    const villagersHunting = byWork.get(WORK_TYPES.hunter) || []
+    const villagersFarming = byWork.get(WORK_TYPES.farmer) || []
+    const villagersFishing = byWork.get(WORK_TYPES.fisher) || []
     const villagersOnFood = [...villagersForaging, ...villagersHunting, ...villagersFarming, ...villagersFishing]
-    const villagersOnWood = byWork([WORK_TYPES.woodcutter])
-    const villagersOnGold = byWork([WORK_TYPES.goldminer])
-    const villagersOnStone = byWork([WORK_TYPES.stoneminer])
+    const villagersOnWood = byWork.get(WORK_TYPES.woodcutter) || []
+    const villagersOnGold = byWork.get(WORK_TYPES.goldminer) || []
+    const villagersOnStone = byWork.get(WORK_TYPES.stoneminer) || []
 
     return {
       inactifVillagers,
@@ -201,6 +215,7 @@ export class AIEconomy {
   ): number {
     for (let i = maxVillagersForResource; i < villagersOnResource.length; i++) {
       const villager = villagersOnResource[i]
+      this.fishShoreCache?.clear()
       villager.stop?.()
       if (villager !== this.ai.scout && !availableVillagers.includes(villager)) {
         availableVillagers.push(villager)
@@ -222,20 +237,33 @@ export class AIEconomy {
     }
 
     let assigned = 0
+    let resources: SpatialIndex<AIEntityLike> | undefined
+    let resourceRevision = -1
     for (let i = 0; i < toAssign; i++) {
       const villager = availableVillagers.shift() as AIEntityLike
-      let best: AIEntityLike | null = null,
-        bestScore = Infinity
-      for (const resource of resourceList) {
-        const dist = Math.abs(villager.i - resource.i) + Math.abs(villager.j - resource.j)
-        const score = dist + (nodeLoad.get(resource) || 0) * 8
-        if (score < bestScore) {
-          bestScore = score
-          best = resource
+      let best: AIEntityLike | null = null
+      if (resourceList instanceof RevisionSet) {
+        if (!resources || resourceRevision !== resourceList.revision) {
+          resources = new SpatialIndex(resourceList)
+          resourceRevision = resourceList.revision
+        }
+        best = resources.bestManhattan(villager, resource => (nodeLoad.get(resource) || 0) * 8)
+      } else {
+        // Callbacks can mutate arbitrary Sets. Only reuse a snapshot when its
+        // membership has an explicit revision (the AI's stationary resources).
+        let bestScore = Infinity
+        for (const resource of resourceList) {
+          const score =
+            Math.abs(villager.i - resource.i) + Math.abs(villager.j - resource.j) + (nodeLoad.get(resource) || 0) * 8
+          if (score < bestScore) {
+            bestScore = score
+            best = resource
+          }
         }
       }
       if (!best) continue
       nodeLoad.set(best, (nodeLoad.get(best) || 0) + 1)
+      this.fishShoreCache?.clear()
       actionCallback(villager, best)
       assigned++
     }
@@ -244,6 +272,7 @@ export class AIEconomy {
 
   isLocationSafe(pos: AIEntityLike): boolean {
     const { ai } = this
+    if (ai.isKnownLocationSafe) return ai.isKnownLocationSafe(pos)
     const dangerRadius = 15
     const nearbyMemories = [
       ...(ai.getEnemyMemories?.({ family: FAMILY_TYPES.unit, freshWithin: 20000 }) || []),
@@ -270,6 +299,18 @@ export class AIEconomy {
     const map = this.ai.context?.map
     if (!map || !fish || !villager || (fish.quantity || 0) <= 0 || !this.isLocationSafe(fish)) return null
 
+    const previous = this.fishShoreCache?.get(villager)
+    if (previous?.has(fish)) return previous.get(fish)!
+    const result = this.findReachableFishShoreCell(fish, villager, map)
+    if (this.fishShoreCache) {
+      let targets = previous
+      if (!targets) this.fishShoreCache.set(villager, (targets = new Map()))
+      targets.set(fish, result)
+    }
+    return result
+  }
+
+  private findReachableFishShoreCell(fish: AIEntityLike, villager: AIEntityLike, map: RuntimeMap): RuntimeCell | null {
     const shoreCells = getCellsAroundPoint(fish.i, fish.j, map.grid, 1, (cell: RuntimeCell) => {
       return cell.category !== 'Water'
     })
@@ -413,6 +454,7 @@ export class AIEconomy {
       })
     for (const villager of releasable) {
       if (excess <= 0) break
+      this.fishShoreCache?.clear()
       villager.stop?.()
       if (!availableVillagers.includes(villager)) availableVillagers.push(villager)
       excess--
@@ -456,6 +498,7 @@ export class AIEconomy {
       if (needed === 0) continue
       const toSend = Math.min(needed, maxAssignable)
       for (let i = 0; i < toSend; i++) {
+        this.fishShoreCache?.clear()
         availableVillagers.shift()?.sendToHunt?.(animal)
         huntersByAnimal.set(animal, (huntersByAnimal.get(animal) || 0) + 1)
         totalHunters++
@@ -468,6 +511,7 @@ export class AIEconomy {
     for (const animal of small) {
       if (totalHunters >= maxTotalHunters || availableVillagers.length === 0) break
       if ((huntersByAnimal.get(animal) || 0) > 0) continue
+      this.fishShoreCache?.clear()
       availableVillagers.shift()?.sendToHunt?.(animal)
       totalHunters++
       actions++
@@ -486,6 +530,21 @@ export class AIEconomy {
   }
 
   assignFoodSources(
+    availableVillagers: AIEntityLike[],
+    workerSnapshot: AIWorkerSnapshot,
+    targets: AIWorkerTargets,
+    emptyFarms: AIBuildingLike[]
+  ): number {
+    const previousCache = this.fishShoreCache
+    this.fishShoreCache = new Map()
+    try {
+      return this.assignFoodSourcesNow(availableVillagers, workerSnapshot, targets, emptyFarms)
+    } finally {
+      this.fishShoreCache = previousCache
+    }
+  }
+
+  private assignFoodSourcesNow(
     availableVillagers: AIEntityLike[],
     workerSnapshot: AIWorkerSnapshot,
     targets: AIWorkerTargets,
@@ -558,6 +617,7 @@ export class AIEconomy {
       for (let i = 0; i < toAssign; i++) {
         const animal = getClosestInstance(availableVillagers[0], sources.carcasses) || null
         if (!animal) break
+        this.fishShoreCache?.clear()
         availableVillagers.shift()?.sendToTakeMeat?.(animal)
         actions++
       }
@@ -579,6 +639,7 @@ export class AIEconomy {
         const villager = availableVillagers[0]
         const target = this.getBestVillagerFishTarget(villager, sources.fish)
         if (!target) break
+        this.fishShoreCache?.clear()
         availableVillagers.shift()?.sendToFish?.(target.fish)
         actions++
       }
@@ -599,6 +660,7 @@ export class AIEconomy {
       availableVillagers.length
     )
     for (let i = 0; i < farmsToAssign; i++) {
+      this.fishShoreCache?.clear()
       availableVillagers.shift()?.sendToFarm?.(availableFarms[i])
       actions++
     }

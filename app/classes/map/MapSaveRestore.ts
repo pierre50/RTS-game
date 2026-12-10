@@ -100,7 +100,7 @@ function getDest(
 }
 
 function getRuntimeEntityByLabel(map: MapGenerationMap, label: string): RuntimeEntity | null {
-  const child = map.getChildByLabel(label)
+  const child = map.getIndexedChildByLabel ? map.getIndexedChildByLabel(label) : map.getChildByLabel(label)
   return isRuntimeEntity(child) ? child : null
 }
 

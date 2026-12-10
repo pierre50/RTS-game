@@ -286,6 +286,7 @@ export class BuildingLifecycle {
     const index = building.owner.buildings.indexOf(building)
     if (index >= 0) {
       building.owner.buildings.splice(index, 1)
+      building.owner.invalidateBuildingIndex?.()
       if (isPlayerEliminated(building.owner)) {
         menu.updatePlayerStats()
       }
@@ -318,14 +319,14 @@ export class BuildingLifecycle {
 
     updateInstanceVisibility(building)
     const dist = building.size === 3 ? 1 : 0
-    getPlainCellsAroundPoint(building.i, building.j, map.grid, dist, ((cell: RuntimeCell) => {
+    getPlainCellsAroundPoint(building.i, building.j, map.grid, dist, (cell: RuntimeCell) => {
       if (cell.has === building) {
         cell.has = null
         cell.solid = false
         cell.corpses.add(building)
       }
       return true
-    }))
+    })
     adjacentWalls.forEach(wall => updateWallTexture(wall))
     building.startTimeout(() => building.clear(), RUBBLE_TIME)
     canUpdateMinimap(building, player) && menu.updatePlayerMiniMapEvt(building.owner)
@@ -342,10 +343,10 @@ export class BuildingLifecycle {
       context: { map },
     } = building
     const dist = building.size === 3 ? 1 : 0
-    getPlainCellsAroundPoint(building.i, building.j, map.grid, dist, ((cell: RuntimeCell) => {
+    getPlainCellsAroundPoint(building.i, building.j, map.grid, dist, (cell: RuntimeCell) => {
       cell.corpses.delete(building)
       return true
-    }))
+    })
     building.isDestroyed = true
     building.destroy({ children: true, texture: false })
   }

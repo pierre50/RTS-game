@@ -219,6 +219,7 @@ export class Unit extends Instance implements UnitEntity {
       this.currentCell.place(this)
       this.currentCell.solid = true
       this.owner.units.push(this)
+      this.owner.invalidateUnitIndex?.()
       map.addToInstanceBucket(this)
     }
     switch (this.type) {
@@ -415,10 +416,7 @@ export class Unit extends Instance implements UnitEntity {
         if (player.selectedUnits.length) {
           for (let i = 0; i < player.selectedUnits.length; i++) {
             const playerUnit = player.selectedUnits[i]
-            if (
-              playerUnit.work === WORK_TYPES.healer &&
-              playerUnit.getActionCondition?.(this, ACTION_TYPES.heal)
-            ) {
+            if (playerUnit.work === WORK_TYPES.healer && playerUnit.getActionCondition?.(this, ACTION_TYPES.heal)) {
               hasSentHealer = true
               playerUnit.sendTo?.(this, ACTION_TYPES.heal)
             }
@@ -439,10 +437,7 @@ export class Unit extends Instance implements UnitEntity {
         if (player.selectedUnits.length) {
           for (let i = 0; i < player.selectedUnits.length; i++) {
             const playerUnit = player.selectedUnits[i]
-            if (
-              playerUnit.work === WORK_TYPES.healer &&
-              playerUnit.getActionCondition?.(this, ACTION_TYPES.convert)
-            ) {
+            if (playerUnit.work === WORK_TYPES.healer && playerUnit.getActionCondition?.(this, ACTION_TYPES.convert)) {
               hasSentConverter = true
               playerUnit.sendToConvert?.(this)
               continue
@@ -459,10 +454,7 @@ export class Unit extends Instance implements UnitEntity {
         }
         if (hasSentConverter || hasSentAttacker) {
           drawInstanceBlinkingSelection(this)
-        } else if (
-          (player.selectedOther !== this && playerCanSeeInstance(this, player)) ||
-          map.revealEverything
-        ) {
+        } else if ((player.selectedOther !== this && playerCanSeeInstance(this, player)) || map.revealEverything) {
           player.unselectAll()
           this.select()
           menu.setBottombar(this)
@@ -482,10 +474,7 @@ export class Unit extends Instance implements UnitEntity {
   setupSailSprite() {
     if (!this.sailSpritesheet?.textures) return
 
-    const { textures, mirrored } = getSailAnimationFrames(
-      this.sailSpritesheet.textures,
-      this
-    )
+    const { textures, mirrored } = getSailAnimationFrames(this.sailSpritesheet.textures, this)
     if (!textures.length) return
 
     this.sailSprite = new AnimatedSprite(textures as Texture[])
@@ -507,10 +496,7 @@ export class Unit extends Instance implements UnitEntity {
       return
     }
 
-    const { textures, mirrored } = getSailAnimationFrames(
-      this.sailSpritesheet.textures,
-      this
-    )
+    const { textures, mirrored } = getSailAnimationFrames(this.sailSpritesheet.textures, this)
     if (!textures.length) {
       this.sailSprite.visible = false
       return
