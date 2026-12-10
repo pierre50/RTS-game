@@ -131,7 +131,7 @@ export default class Game extends Container {
       checkDefeat: () => this.checkDefeat(),
       applyZoom: () => this.applyZoom(),
     }
-    this.context.performance = new PerformanceMonitor(app)
+    this.context.performance = new PerformanceMonitor(app, () => this.context.map)
     this.context.scheduler = new ActionScheduler(
       app,
       () => this.context.paused ?? false,

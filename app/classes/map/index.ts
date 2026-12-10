@@ -95,6 +95,9 @@ export default class Map extends Container {
 
   constructor(context: MapContext) {
     super()
+    // Panning moves the world as one GPU transform instead of updating every
+    // descendant's rendering data, including objects outside the viewport.
+    this.enableRenderGroup()
 
     this.context = context
     this.size = 0

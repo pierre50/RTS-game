@@ -12,6 +12,8 @@ const RUNTIME_SAMPLE_RATES = new Map([
 ])
 
 type AppLike = {
+  stage?: Container
+  renderer?: Pick<Renderer, 'runners'>
   ticker: {
     FPS: number
     add: (callback: (ticker: { elapsedMS: number }) => void) => void
@@ -36,8 +38,15 @@ export class PerformanceMonitor {
   phase: string
   sampleCounters: Map<string, number>
   _frameTicker: (ticker: { elapsedMS: number }) => void
+  private renderStartedAt: number | null = null
+  private renderMoving = false
+  private previousFrameMoving: boolean | null = null
+  private previousCamera?: { x: number; y: number }
 
-  constructor(app: AppLike) {
+  constructor(
+    app: AppLike,
+    private getCamera?: () => { x: number; y: number } | null
+  ) {
     this.app = app
     this.phase = 'load'
     this.metrics = new Map()
@@ -46,8 +55,34 @@ export class PerformanceMonitor {
     this._frameTicker = ticker => {
       this.frameTimes.push(ticker.elapsedMS)
       if (this.frameTimes.length > MAX_SAMPLES) this.frameTimes.shift()
+      if (this.phase === 'runtime' && this.previousFrameMoving !== null) {
+        this.record(this.previousFrameMoving ? 'frameInterval.moving' : 'frameInterval.stationary', ticker.elapsedMS)
+      }
     }
     app.ticker.add(this._frameTicker)
+    app.renderer?.runners.prerender.add(this)
+    app.renderer?.runners.postrender.add(this)
+  }
+
+  prerender(options: { container?: Container }): void {
+    if (!this.app.stage || options.container !== this.app.stage) return
+    const camera = this.getCamera?.()
+    this.renderMoving = Boolean(
+      camera && this.previousCamera && (camera.x !== this.previousCamera.x || camera.y !== this.previousCamera.y)
+    )
+    this.previousCamera = camera ? { x: camera.x, y: camera.y } : undefined
+    this.renderStartedAt = performance.now()
+  }
+
+  postrender(options: { container?: Container }): void {
+    if (!this.app.stage || options.container !== this.app.stage || this.renderStartedAt === null) return
+    // Measures CPU preparation/submission, not asynchronous GPU execution.
+    this.record(
+      this.renderMoving ? 'render.mainCPU.moving' : 'render.mainCPU.stationary',
+      performance.now() - this.renderStartedAt
+    )
+    this.renderStartedAt = null
+    this.previousFrameMoving = this.renderMoving
   }
 
   setPhase(phase: string): void {
@@ -158,10 +193,16 @@ export class PerformanceMonitor {
     this.metrics.clear()
     this.sampleCounters.clear()
     this.frameTimes.length = 0
+    this.previousFrameMoving = null
+    this.previousCamera = undefined
+    this.renderStartedAt = null
   }
 
   destroy(): void {
+    this.app.renderer?.runners.prerender.remove(this)
+    this.app.renderer?.runners.postrender.remove(this)
     this.app.ticker.remove(this._frameTicker)
     this.reset()
   }
 }
+import type { Container, Renderer } from 'pixi.js'

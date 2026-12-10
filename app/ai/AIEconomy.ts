@@ -20,6 +20,26 @@ type FoodOpportunity = {
   type: AIFoodSourceType
   score: number
 }
+type FoodScoreFactors = {
+  numerator: number
+  travelPenalty: number
+  killPenalty: number
+  saturationStep: number
+}
+const FOOD_WORK: Record<AIFoodSourceType, string> = {
+  berry: WORK_TYPES.forager,
+  carcass: WORK_TYPES.hunter,
+  fish: WORK_TYPES.fisher,
+  farm: WORK_TYPES.farmer,
+  hunt: WORK_TYPES.hunter,
+}
+const FOOD_FALLBACK_RATE: Record<AIFoodSourceType, number> = {
+  berry: 0.45,
+  carcass: 0.4725,
+  fish: 0.6,
+  farm: 0.45,
+  hunt: 0.4725,
+}
 type GatheringResource = {
   workers: AIEntityLike[]
   set: Set<AIEntityLike>
@@ -360,7 +380,11 @@ export class AIEconomy {
 
   getNearestDropDistance(source: AIEntityLike, dropSites: AIBuildingLike[]): number {
     if (!source || !dropSites.length) return 0
-    return Math.min(...dropSites.map(site => Math.abs(source.i - site.i) + Math.abs(source.j - site.j)))
+    let distance = Infinity
+    for (const site of dropSites) {
+      distance = Math.min(distance, Math.abs(source.i - site.i) + Math.abs(source.j - site.j))
+    }
+    return distance
   }
 
   getFoodSourceScore(
@@ -370,33 +394,38 @@ export class AIEconomy {
     slot: number = 0,
     hunterCount: number = 1
   ): number {
+    return this.scoreFoodSlot(this.getFoodScoreFactors(type, source, dropSites, hunterCount), slot)
+  }
+
+  private getFoodScoreFactors(
+    type: AIFoodSourceType,
+    source: AIEntityLike,
+    dropSites: AIBuildingLike[],
+    hunterCount: number
+  ): FoodScoreFactors {
     const rates = (this.ai.config?.units?.[UNIT_TYPES.villager]?.gatheringRate || {}) as Record<
       string,
       number | undefined
     >
-    const workByType: Record<AIFoodSourceType, string> = {
-      berry: WORK_TYPES.forager,
-      carcass: WORK_TYPES.hunter,
-      fish: WORK_TYPES.fisher,
-      farm: WORK_TYPES.farmer,
-      hunt: WORK_TYPES.hunter,
-    }
-    const fallbackRates: Record<AIFoodSourceType, number> = {
-      berry: 0.45,
-      carcass: 0.4725,
-      fish: 0.6,
-      farm: 0.45,
-      hunt: 0.4725,
-    }
-    const rate = Number(rates[workByType[type]] || fallbackRates[type])
+    const rate = Number(rates[FOOD_WORK[type]] || FOOD_FALLBACK_RATE[type])
     const quantity = Math.max(0, source.quantity ?? source.totalQuantity ?? 0)
     const quantityFactor = 0.55 + Math.min(quantity / 150, 1) * 0.45
     const distance = this.getNearestDropDistance(source, dropSites)
     const travelPenalty = 1 + distance / (type === 'farm' ? 20 : 14)
-    const saturationPenalty = 1 + slot * (type === 'berry' || type === 'carcass' ? 0.25 : 0.12)
     const killPenalty = type === 'hunt' ? 1 + (source.hitPoints || 0) / Math.max(4 * hunterCount, 1) / 12 : 1
     const renewableBonus = type === 'farm' ? 1.08 : 1
-    return (rate * quantityFactor * renewableBonus) / (travelPenalty * saturationPenalty * killPenalty)
+    return {
+      numerator: rate * quantityFactor * renewableBonus,
+      travelPenalty,
+      killPenalty,
+      saturationStep: type === 'berry' || type === 'carcass' ? 0.25 : 0.12,
+    }
+  }
+
+  private scoreFoodSlot(factors: FoodScoreFactors, slot: number): number {
+    const saturationPenalty = 1 + slot * factors.saturationStep
+    // Preserve the original operation order, including floating-point rounding.
+    return factors.numerator / (factors.travelPenalty * saturationPenalty * factors.killPenalty)
   }
 
   getFoodWorkerTargets(
@@ -413,12 +442,13 @@ export class AIEconomy {
       dropSites: AIBuildingLike[],
       hunterCount: number = 1
     ) => {
+      const factors = this.getFoodScoreFactors(type, source, dropSites, hunterCount)
       for (let slot = 0; slot < count; slot++) {
         const retentionBonus = retainedSlots[type] > 0 ? 1.08 : 1
         retainedSlots[type] = Math.max(0, (retainedSlots[type] || 0) - 1)
         opportunities.push({
           type,
-          score: this.getFoodSourceScore(type, source, dropSites, slot, hunterCount) * retentionBonus,
+          score: this.scoreFoodSlot(factors, slot) * retentionBonus,
         })
       }
     }

@@ -40,6 +40,12 @@ type DefenseTargetCandidate = {
   dist: number
 }
 
+type LocalThreat = AIGridPosition & {
+  memory: AIMemoryLike
+  building: boolean
+  power?: number
+}
+
 const NAVAL_TRANSPORT_GROUP_MIN = 4
 const NAVAL_TRANSPORT_GROUP_MAX = 5
 const NAVAL_LANDING_SEARCH_RADIUS = 28
@@ -157,29 +163,57 @@ export class AIMilitary {
     return baseThreshold * 7 + ai.age * 4
   }
 
-  estimateLocalThreat(target: AIGridPosition): number {
-    const freshUnits = this.ai.getEnemyMemories({ family: FAMILY_TYPES.unit, freshWithin: 20000 })
-    const freshBuildings = this.ai.getEnemyMemories({ family: FAMILY_TYPES.building })
-    let threat = 0
+  private createLocalThreatIndex(): SpatialIndex<LocalThreat> {
+    // Keep remembered positions and the original unit-then-building order.
+    return new SpatialIndex([
+      ...this.ai
+        .getEnemyMemories({ family: FAMILY_TYPES.unit, freshWithin: 20000 })
+        .filter(memory => memory.visible)
+        .map(memory => ({ i: memory.i, j: memory.j, memory, building: false })),
+      ...this.ai
+        .getEnemyMemories({ family: FAMILY_TYPES.building })
+        .map(memory => ({ i: memory.i, j: memory.j, memory, building: true })),
+    ])
+  }
 
-    for (const memory of freshUnits) {
-      if (!memory.visible) continue
-      const dist = Math.abs(memory.i - target.i) + Math.abs(memory.j - target.j)
-      if (dist <= 8) threat += this.getCombatPower(memory.instance) * (1 - dist / 12)
-    }
-    for (const memory of freshBuildings) {
-      const dist = Math.abs(memory.i - target.i) + Math.abs(memory.j - target.j)
-      if (dist <= 8) {
-        threat +=
-          this.getCombatPower({
-            ...memory.instance,
-            hitPoints: memory.hitPoints,
-            totalHitPoints: memory.totalHitPoints,
-          } as AIEntityLike) *
-          (1 - dist / 14)
+  estimateLocalThreat(target: AIGridPosition, index?: SpatialIndex<LocalThreat>): number {
+    // An isolated query is cheaper as a linear scan; ranking shares the index.
+    if (!index) {
+      const freshUnits = this.ai.getEnemyMemories({ family: FAMILY_TYPES.unit, freshWithin: 20000 })
+      const freshBuildings = this.ai.getEnemyMemories({ family: FAMILY_TYPES.building })
+      let threat = 0
+
+      for (const memory of freshUnits) {
+        if (!memory.visible) continue
+        const dist = Math.abs(memory.i - target.i) + Math.abs(memory.j - target.j)
+        if (dist <= 8) threat += this.getCombatPower(memory.instance) * (1 - dist / 12)
       }
-    }
+      for (const memory of freshBuildings) {
+        const dist = Math.abs(memory.i - target.i) + Math.abs(memory.j - target.j)
+        if (dist <= 8) {
+          threat +=
+            this.getCombatPower({
+              ...memory.instance,
+              hitPoints: memory.hitPoints,
+              totalHitPoints: memory.totalHitPoints,
+            } as AIEntityLike) *
+            (1 - dist / 14)
+        }
+      }
 
+      return Math.max(0, threat)
+    }
+    let threat = 0
+    for (const entry of index.nearbyManhattan(target, 8)) {
+      const { memory, building } = entry
+      const dist = Math.abs(entry.i - target.i) + Math.abs(entry.j - target.j)
+      entry.power ??= this.getCombatPower(
+        building
+          ? ({ ...memory.instance, hitPoints: memory.hitPoints, totalHitPoints: memory.totalHitPoints } as AIEntityLike)
+          : memory.instance
+      )
+      threat += entry.power * (1 - dist / (building ? 14 : 12))
+    }
     return Math.max(0, threat)
   }
 
@@ -188,13 +222,17 @@ export class AIMilitary {
     return this.getCombatPower(target) + this.estimateLocalThreat(target)
   }
 
-  scoreEnemyTarget(memory: AIMemoryLike, armyCenter: AIGridPosition | null): number {
+  scoreEnemyTarget(
+    memory: AIMemoryLike,
+    armyCenter: AIGridPosition | null,
+    threatIndex?: SpatialIndex<LocalThreat>
+  ): number {
     const target = memory.instance
     if (!target || target.isDead || target.isDestroyed) return -Infinity
 
     const travelCost = armyCenter ? (Math.abs(memory.i - armyCenter.i) + Math.abs(memory.j - armyCenter.j)) / 4 : 0
     const freshnessPenalty = memory.visible ? 0 : Math.min(6, (this.ai.getNow() - memory.lastSeenAt) / 4000)
-    const localThreat = this.estimateLocalThreat(memory) / 8
+    const localThreat = this.estimateLocalThreat(memory, threatIndex) / 8
     const hpRatio = memory.totalHitPoints ? (memory.hitPoints || 0) / memory.totalHitPoints : 1
     const finishBonus = 1 - hpRatio
     const baseValue = BASE_TARGET_VALUE_BY_TYPE[target.type] || (target.family === FAMILY_TYPES.building ? 6 : 5)
@@ -216,13 +254,13 @@ export class AIMilitary {
     )
 
     if (candidates.length) {
+      if (candidates.length === 1) return candidates[0].instance || null
+      // This snapshot lives only during synchronous scoring, before any orders.
+      const threatIndex = this.createLocalThreatIndex()
       return (
         candidates
-          .slice()
-          .sort(
-            (a: AIMemoryLike, b: AIMemoryLike) =>
-              this.scoreEnemyTarget(b, armyCenter) - this.scoreEnemyTarget(a, armyCenter)
-          )[0].instance || null
+          .map(memory => ({ memory, score: this.scoreEnemyTarget(memory, armyCenter, threatIndex) }))
+          .sort((a, b) => b.score - a.score)[0].memory.instance || null
       )
     }
 

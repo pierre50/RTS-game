@@ -48,6 +48,30 @@ export class SpatialIndex<T extends Position> {
     return false
   }
 
+  /** Exact Manhattan neighborhood, retaining insertion order (including ties). */
+  nearbyManhattan(position: Position, radius: number): T[] {
+    const matches: Entry<T>[] = []
+    for (
+      let i = Math.floor((position.i - radius) / this.size);
+      i <= Math.floor((position.i + radius) / this.size);
+      i++
+    ) {
+      const row = this.buckets.get(i)
+      if (!row) continue
+      for (
+        let j = Math.floor((position.j - radius) / this.size);
+        j <= Math.floor((position.j + radius) / this.size);
+        j++
+      ) {
+        for (const entry of row.get(j)?.entries || []) {
+          if (Math.abs(entry.value.i - position.i) + Math.abs(entry.value.j - position.j) <= radius) matches.push(entry)
+        }
+      }
+    }
+    matches.sort((a, b) => a.order - b.order)
+    return matches.map(entry => entry.value)
+  }
+
   bestManhattan(position: Position, extraCost: (value: T) => number = () => 0, maxScore = Infinity): T | null {
     const distanceToBucket = (bucket: Bucket<T>) => {
       const minI = bucket.i * this.size,

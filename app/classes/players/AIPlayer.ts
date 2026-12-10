@@ -294,6 +294,7 @@ export class AI extends Player {
 
   cleanupThreats() {
     const now = this.getNow()
+    const hostilesByThreat = new Map<StoredThreat, AIEntityLike[]>()
     for (const [key, threat] of this.threatenedTargets) {
       const target = threat.target
       if (!target || target.isDead || target.isDestroyed || target.owner?.label !== this.label) {
@@ -302,6 +303,7 @@ export class AI extends Player {
       }
 
       const hostiles = this.getVisibleHostilesNear(target)
+      hostilesByThreat.set(threat, hostiles)
       if (hostiles.length > 0) {
         threat.lastSeenAt = now
         threat.attacker = hostiles[0]
@@ -312,8 +314,10 @@ export class AI extends Player {
 
       if (now - threat.lastSeenAt > 8000) {
         this.threatenedTargets.delete(key)
+        hostilesByThreat.delete(threat)
       }
     }
+    return hostilesByThreat
   }
 
   getVisibleHostilesNear(target: AIEntityLike, radius = 10): AIEntityLike[] {
@@ -357,11 +361,13 @@ export class AI extends Player {
   }
 
   getActiveThreats() {
-    this.cleanupThreats()
+    // Share only within this synchronous preparation, before any defense orders.
+    // A later call (including the debug overlay) always observes current state.
+    const hostilesByThreat = this.cleanupThreats()
     return [...this.threatenedTargets.values()]
       .filter((threat: StoredThreat) => threat?.target && !threat.target.isDead && !threat.target.isDestroyed)
       .map((threat: StoredThreat): ActiveThreat => {
-        const hostiles = this.getVisibleHostilesNear(threat.target)
+        const hostiles = hostilesByThreat.get(threat) || []
         const profile = this.getThreatProfile({ ...threat, hostiles })
         return { ...threat, hostiles, profile }
       })
@@ -967,8 +973,8 @@ export class AI extends Player {
 
     // Remove depleted resources and destroyed enemies from tracked sets
     this.cleanupSets()
-    this.cleanupThreats()
 
+    // getActiveThreats performs the threat cleanup and reuses its neighborhood scans.
     actions += this.handleThreatResponses({
       villagers,
       waitingMilitary,

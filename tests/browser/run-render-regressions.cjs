@@ -9,7 +9,7 @@ const webpack = require('webpack')
 const root = path.resolve(__dirname, '../..')
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'rts-render-regressions-'))
 const config = require('../../webpack.config')({}, { mode: 'development' })
-config.entry = path.join(__dirname, 'render-regressions.ts')
+config.entry = path.join(__dirname, process.argv.includes('--camera') ? 'camera-rendering.ts' : 'render-regressions.ts')
 config.output = { path: output, filename: '[name].js', clean: true }
 config.plugins = config.plugins.filter(plugin => plugin.constructor.name === 'HtmlWebpackPlugin')
 config.devtool = false

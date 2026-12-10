@@ -3,7 +3,12 @@ const path = require('node:path')
 const test = require('node:test')
 const load = require('./helpers/load-ts.cjs')
 const app = file => path.join(__dirname, '../app', file)
-const constants = { CELL_WIDTH: 64, FAMILY_TYPES: { unit: 'unit', building: 'building' }, PLAYER_TYPES: {} }
+const constants = {
+  CELL_WIDTH: 64,
+  FAMILY_TYPES: { unit: 'unit', building: 'building' },
+  PLAYER_TYPES: {},
+  WORK_TYPES: { forager: 'forager', hunter: 'hunter', fisher: 'fisher', farmer: 'farmer' },
+}
 const { instancesDistance } = load(app('lib/maths.ts'), { '../constants': constants })
 const { AI } = load(app('classes/players/AIPlayer.ts'), {
   './Player': { Player: class {} },
