@@ -60,7 +60,7 @@ export default class MapEditorConfig {
     const createButton = document.createElement('button')
     createButton.className = 'ui-btn'
     createButton.textContent = t('createMap')
-    createButton.addEventListener('pointerdown', playClickSound)
+    createButton.addEventListener('click', playClickSound)
     createButton.addEventListener('click', () => this._submit())
     buttons.appendChild(createButton)
 

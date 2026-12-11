@@ -1,7 +1,7 @@
 import { Modal } from '../lib'
 import { playClickSound } from '../lib/uiSound'
 import { t } from '../lib/lang'
-import { listSaves, loadSave, deleteSave, exportSave, importSaveFile, EXPORT_EXT } from '../serialization/SaveStorage'
+import { listSaves, loadSave, deleteSave } from '../serialization/SaveStorage'
 import type { SaveIndexEntry, SaveRecord } from '../types/save'
 
 export function openSaveListModal({
@@ -22,11 +22,13 @@ export function openSaveListModal({
   listEl.className = 'save-list'
 
   let modal: Modal
-  let importStatus: HTMLSpanElement
+  const errorStatus = document.createElement('span')
+  errorStatus.className = 'save-list-error'
+  errorStatus.setAttribute('role', 'status')
+  errorStatus.setAttribute('aria-live', 'polite')
 
   function reportError(message: string): void {
-    importStatus.textContent = message
-    importStatus.className = 'save-list-import-status save-list-import-status--err'
+    errorStatus.textContent = message
     onError?.(message)
   }
 
@@ -54,14 +56,14 @@ export function openSaveListModal({
       content,
     })
 
-    confirmBtn.addEventListener('pointerdown', playClickSound)
+    confirmBtn.addEventListener('click', playClickSound)
     confirmBtn.addEventListener('click', () => {
       confirmModal.close()
       deleteSave(key)
       saves = saves.filter(save => save.key !== key)
       renderList()
     })
-    cancelBtn.addEventListener('pointerdown', playClickSound)
+    cancelBtn.addEventListener('click', playClickSound)
     cancelBtn.addEventListener('click', () => confirmModal.close())
 
     content.appendChild(confirmBtn)
@@ -87,7 +89,7 @@ export function openSaveListModal({
         const loadBtn = document.createElement('button')
         loadBtn.className = 'ui-btn'
         loadBtn.textContent = t('load')
-        loadBtn.addEventListener('pointerdown', playClickSound)
+        loadBtn.addEventListener('click', playClickSound)
         loadBtn.addEventListener('click', () => {
           try {
             const saveData = loadSave(key)
@@ -98,31 +100,16 @@ export function openSaveListModal({
           }
         })
 
-        const exportBtn = document.createElement('button')
-        exportBtn.className = 'ui-btn save-list-export-btn'
-        exportBtn.title = t('exportSave')
-        exportBtn.setAttribute('aria-label', `${t('exportSave')} : ${name}`)
-        exportBtn.textContent = '⬇'
-        exportBtn.addEventListener('pointerdown', playClickSound)
-        exportBtn.addEventListener('click', () => {
-          try {
-            exportSave(key)
-          } catch {
-            reportError(t('exportError'))
-          }
-        })
-
         const deleteBtn = document.createElement('button')
         deleteBtn.className = 'ui-btn'
-        deleteBtn.textContent = '✕'
+        deleteBtn.textContent = t('delete')
         deleteBtn.title = t('deleteSave')
         deleteBtn.setAttribute('aria-label', `${t('deleteSave')} : ${name}`)
-        deleteBtn.addEventListener('pointerdown', playClickSound)
+        deleteBtn.addEventListener('click', playClickSound)
         deleteBtn.addEventListener('click', () => confirmDeleteSave(key, name))
 
         row.appendChild(nameEl)
         row.appendChild(loadBtn)
-        row.appendChild(exportBtn)
         row.appendChild(deleteBtn)
         listEl.appendChild(row)
       })
@@ -132,54 +119,7 @@ export function openSaveListModal({
   renderList()
   wrapper.appendChild(listEl)
 
-  // --- Import footer ---
-  const footer = document.createElement('div')
-  footer.className = 'save-list-footer'
-
-  const fileInput = document.createElement('input')
-  fileInput.type = 'file'
-  fileInput.accept = EXPORT_EXT
-  fileInput.style.display = 'none'
-
-  const importBtn = document.createElement('button')
-  importBtn.className = 'ui-btn save-list-import-btn'
-  importBtn.textContent = t('importSave')
-  importBtn.addEventListener('pointerdown', playClickSound)
-  importBtn.addEventListener('click', () => fileInput.click())
-
-  importStatus = document.createElement('span')
-  importStatus.className = 'save-list-import-status'
-  importStatus.setAttribute('role', 'status')
-  importStatus.setAttribute('aria-live', 'polite')
-
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files?.[0]
-    if (!file) return
-    fileInput.value = ''
-    importBtn.disabled = true
-    importStatus.textContent = ''
-    importStatus.className = 'save-list-import-status'
-    try {
-      const { name } = await importSaveFile(file)
-      saves = listSaves()
-      renderList()
-      importStatus.textContent = t('importSuccess', { name })
-      importStatus.classList.add('save-list-import-status--ok')
-    } catch (err) {
-      const message = err instanceof Error ? err.message : ''
-      const msgKey =
-        message === 'MAX_SAVES_REACHED' ? 'maxSavesReached' : message === 'STORAGE_FULL' ? 'storageFull' : 'importError'
-      importStatus.textContent = t(msgKey)
-      importStatus.classList.add('save-list-import-status--err')
-    } finally {
-      importBtn.disabled = false
-    }
-  })
-
-  footer.appendChild(fileInput)
-  footer.appendChild(importBtn)
-  footer.appendChild(importStatus)
-  wrapper.appendChild(footer)
+  wrapper.appendChild(errorStatus)
 
   modal = new Modal({ title: t('loadGame'), content: wrapper, onClose })
 }

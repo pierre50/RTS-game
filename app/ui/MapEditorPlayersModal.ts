@@ -62,7 +62,7 @@ export class MapEditorPlayersModal {
     const button = document.createElement('button')
     button.className = 'ui-btn'
     button.textContent = label
-    button.addEventListener('pointerdown', playClickSound)
+    button.addEventListener('click', playClickSound)
     button.addEventListener('click', onClick)
     return button
   }

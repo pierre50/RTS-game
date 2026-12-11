@@ -460,7 +460,7 @@ export class Modal {
     closeBtn.className = 'modal-close ui-btn'
     closeBtn.textContent = '✕'
     closeBtn.setAttribute('aria-label', t('close'))
-    closeBtn.addEventListener('pointerdown', playClickSound)
+    closeBtn.addEventListener('click', playClickSound)
     closeBtn.addEventListener('click', () => this._dismiss())
     header.appendChild(closeBtn)
 

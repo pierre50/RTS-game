@@ -44,7 +44,7 @@ export default class MainMenu {
     if (className === 'home-btn') {
       button.addEventListener('focus', () => this._setActiveHomeButton(button))
     }
-    button.addEventListener('pointerdown', playClickSound)
+    button.addEventListener('click', playClickSound)
     button.addEventListener('click', onClick)
     return button
   }
@@ -106,7 +106,6 @@ export default class MainMenu {
     if (evt.key !== 'Enter') return
 
     evt.preventDefault()
-    playClickSound()
     const focusedButton = this._activeHomeButton || buttons[0]
     focusedButton.click()
   }

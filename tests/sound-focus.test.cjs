@@ -27,7 +27,9 @@ test('game and UI sounds discard background cues and only play new cues after fo
     global.Audio = previousAudio
   })
   const { playSoundCue } = load(app('lib/sound.ts'), {
-    '@pixi/sound': { sound: { play: cue => gameCalls.push(cue) } },
+    '@pixi/sound': {
+      sound: { play: cue => gameCalls.push(cue), exists: () => true, find: () => ({ isLoaded: true }) },
+    },
   })
   const { playUiSound } = load(app('lib/uiSound.ts'), {
     './settings': { getVolume: () => 0.6 },

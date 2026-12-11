@@ -1,0 +1,10 @@
+{
+  "appId": "com.pierre50.dawnofempires",
+  "appName": "Dawn of Empires",
+  "webDir": "build",
+  "backgroundColor": "#000000",
+  "loggingBehavior": "debug",
+  "ios": {
+    "contentInset": "automatic"
+  }
+}

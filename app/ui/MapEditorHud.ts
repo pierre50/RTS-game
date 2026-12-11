@@ -191,7 +191,7 @@ export class MapEditorHud {
     const button = document.createElement('button')
     button.className = className
     button.textContent = label
-    button.addEventListener('pointerdown', playClickSound)
+    button.addEventListener('click', playClickSound)
     button.addEventListener('click', onClick)
     return button
   }
@@ -229,15 +229,15 @@ export class MapEditorHud {
     icon.className = 'img'
     box.appendChild(icon)
 
-    box.addEventListener('pointerdown', playClickSound)
-    box.addEventListener('pointerup', evt => {
+    box.addEventListener('click', playClickSound)
+    box.addEventListener('click', evt => {
       evt.preventDefault()
       onClick(evt)
     })
     box.addEventListener('keydown', evt => {
       if (evt.key !== 'Enter' && evt.key !== ' ') return
       evt.preventDefault()
-      onClick(evt)
+      box.click()
     })
 
     return box

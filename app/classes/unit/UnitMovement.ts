@@ -109,18 +109,29 @@ export class UnitMovement {
   sendToPostBuildResource(): boolean {
     const unit = this.unit
     const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
-    const actions = dest?.type ? POST_BUILD_GATHER_ACTIONS[dest.type] : undefined
-    if (!actions || !(dest as { isBuilt?: boolean } | undefined)?.isBuilt || dest?.isDead || dest?.isDestroyed)
-      return false
+    if (!dest || !('isBuilt' in dest) || !dest.isBuilt || dest.isDead || dest.isDestroyed) return false
+
+    const actions = dest.type === BUILDING_TYPES.farm ? [ACTION_TYPES.farm] : POST_BUILD_GATHER_ACTIONS[dest.type]
+    if (!actions) return false
 
     const unitAsInstance = unit
-    const targets = findInstancesInSight<UnitEntity, RuntimeEntity>(unitAsInstance, instance =>
-      actions.some(action => unit.getActionCondition?.(instance, action))
-    )
+    // Search around the completed building, but find a route from the villager.
+    const canGather = (instance: RuntimeEntity) => actions.some(action => unit.getActionCondition?.(instance, action))
+    const targets =
+      dest.type === BUILDING_TYPES.farm
+        ? [dest].filter(canGather)
+        : findInstancesInSight(
+            { label: dest.label, i: dest.i, j: dest.j, x: dest.x, y: dest.y, sight: unit.sight, context: unit.context },
+            canGather
+          )
     if (!targets.length) return false
 
-    const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unitAsInstance, targets, 6, candidate =>
-      actions.some(action => unit.getActionCondition?.(candidate, action) && this.isUnitAtDest(action, candidate))
+    const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(
+      unitAsInstance,
+      targets,
+      targets.length,
+      candidate =>
+        actions.some(action => unit.getActionCondition?.(candidate, action) && this.isUnitAtDest(action, candidate))
     )
     if (!target) return false
 
@@ -480,26 +491,46 @@ export class UnitMovement {
       unit.previousDest || unit.previousTargetMemory ? unit.goBackToPrevious?.() : unit.sendToTakeMeat(dest, true)
       return true
     }
-    if (
-      unit.action === ACTION_TYPES.build &&
-      dest &&
-      !unit.getActionCondition?.(dest, ACTION_TYPES.build) &&
-      'isBuilt' in dest &&
-      dest.isBuilt &&
-      !dest.isDead &&
-      !dest.isDestroyed
-    ) {
-      if (unit.continueBuildingQueue?.()) return true
-      if (dest.type === BUILDING_TYPES.farm && unit.getActionCondition?.(dest, ACTION_TYPES.farm)) {
-        unit.sendToFarm(dest, true)
-        return true
-      }
-    }
     if (unit.action === ACTION_TYPES.delivery) {
       unit.sendToDelivery?.()
       return true
     }
     return false
+  }
+
+  private continueAfterBuilding() {
+    const unit = this.unit
+    // Finish explicit orders and nearby construction before changing professions.
+    if (unit.continueBuildingQueue?.()) return
+
+    const targets = findInstancesInSight<UnitEntity, RuntimeEntity>(unit, instance =>
+      Boolean(!('isBuilt' in instance && instance.isBuilt) && unit.getActionCondition?.(instance, ACTION_TYPES.build))
+    )
+    const target = targets.length
+      ? getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unit, targets, targets.length, candidate =>
+          this.isUnitAtDest(ACTION_TYPES.build, candidate)
+        )
+      : null
+    if (target) {
+      unit.setDest?.(target.instance)
+      if (this.isUnitAtDest(ACTION_TYPES.build, target.instance)) {
+        unit.degree = getInstanceDegree(unit, target.instance.x, target.instance.y)
+        unit.getAction?.(ACTION_TYPES.build)
+      } else {
+        unit.setPath?.(target.path)
+      }
+      return
+    }
+
+    if (this.sendToPostBuildResource()) return
+
+    if (unit.previousDest || unit.previousTargetMemory || unit.previousWork) {
+      unit.goBackToPrevious?.()
+      return
+    }
+
+    unit.stop?.()
+    unit.work = null
   }
 
   affectNewDest() {
@@ -515,6 +546,16 @@ export class UnitMovement {
     const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
     if (this.continueChangedTarget(dest)) return
 
+    const lostBuildTarget =
+      unit.work === WORK_TYPES.builder &&
+      unit.action === ACTION_TYPES.build &&
+      (!dest || !unit.getActionCondition?.(dest, ACTION_TYPES.build))
+
+    if (lostBuildTarget) {
+      this.continueAfterBuilding()
+      return
+    }
+
     const queuedBuildInterrupted =
       unit.work === WORK_TYPES.builder && unit.action === ACTION_TYPES.build && (unit.buildQueue?.length ?? 0) > 0
     if (queuedBuildInterrupted) {
@@ -529,44 +570,6 @@ export class UnitMovement {
         500,
         'unit.resumeBuildQueue'
       )
-      return
-    }
-
-    const lostBuildTarget =
-      unit.work === WORK_TYPES.builder &&
-      unit.action === ACTION_TYPES.build &&
-      (!dest || !unit.getActionCondition?.(dest, ACTION_TYPES.build))
-
-    if (lostBuildTarget) {
-      if (unit.previousDest || unit.previousTargetMemory || unit.previousWork) {
-        unit.goBackToPrevious?.()
-        return
-      }
-
-      if (this.sendToPostBuildResource()) return
-
-      const unitAsInstance = unit
-      const targets = findInstancesInSight<UnitEntity, RuntimeEntity>(unitAsInstance, instance =>
-        Boolean(unit.getActionCondition?.(instance, ACTION_TYPES.build))
-      )
-      if (targets.length) {
-        const target = getClosestInstanceWithPath<RuntimeEntity, RuntimeCell>(unitAsInstance, targets, 6, candidate =>
-          this.isUnitAtDest(ACTION_TYPES.build, candidate)
-        )
-        if (target) {
-          unit.setDest?.(target.instance)
-          if (this.isUnitAtDest(ACTION_TYPES.build, target.instance)) {
-            unit.degree = getInstanceDegree(unit, target.instance.x, target.instance.y)
-            unit.getAction?.(ACTION_TYPES.build)
-          } else {
-            unit.setPath?.(target.path)
-          }
-          return
-        }
-      }
-
-      unit.stop?.()
-      unit.work = null
       return
     }
 

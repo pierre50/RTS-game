@@ -17,7 +17,7 @@ export class PauseMenu {
     button.type = 'button'
     button.className = 'topbar-options-menu ui-btn'
     button.innerText = t('menuBtn')
-    button.addEventListener('pointerdown', playClickSound)
+    button.addEventListener('click', playClickSound)
     button.addEventListener('click', () => this.open())
     return button
   }
@@ -118,7 +118,7 @@ export class PauseMenu {
     const button = document.createElement('button')
     button.className = 'ui-btn'
     button.innerText = label
-    button.addEventListener('pointerdown', playClickSound)
+    button.addEventListener('click', playClickSound)
     button.addEventListener('click', onClick)
     return button
   }

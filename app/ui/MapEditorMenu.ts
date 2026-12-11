@@ -15,7 +15,7 @@ export class MapEditorMenu {
     button.type = 'button'
     button.className = 'topbar-options-menu ui-btn'
     button.innerText = t('menuBtn')
-    button.addEventListener('pointerdown', playClickSound)
+    button.addEventListener('click', playClickSound)
     button.addEventListener('click', () => this.open())
     return button
   }
@@ -54,7 +54,7 @@ export class MapEditorMenu {
     const button = document.createElement('button')
     button.className = 'ui-btn'
     button.innerText = label
-    button.addEventListener('pointerdown', playClickSound)
+    button.addEventListener('click', playClickSound)
     button.addEventListener('click', onClick)
     return button
   }

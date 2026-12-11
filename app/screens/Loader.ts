@@ -1,6 +1,7 @@
 import { Assets, Container } from 'pixi.js'
 import { t } from '../lib/lang'
 import { ASSET_BUNDLES, ASSET_LOAD_SEQUENCE } from '../config/assetManifest'
+import { loadSounds } from '../lib/loadSounds'
 
 /**
  * Loading Screen
@@ -27,8 +28,14 @@ export default class LoaderScreen extends Container {
     })
 
     for (const { bundle, messageKey } of ASSET_LOAD_SEQUENCE) {
-      this.loadingDiv.innerHTML = t(messageKey)
-      await Assets.loadBundle(bundle)
+      this.loadingDiv.textContent = t(messageKey)
+      if (bundle === 'sounds') {
+        await loadSounds(Object.keys(ASSET_BUNDLES.sounds), (completed, total) => {
+          this.loadingDiv.textContent = `${t(messageKey)} ${completed}/${total}`
+        })
+      } else {
+        await Assets.loadBundle(bundle)
+      }
     }
 
     Assets.cache.set('config', {

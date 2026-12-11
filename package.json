@@ -14,6 +14,11 @@
     "start": "pnpm dev",
     "build": "pnpm clean && webpack --mode production",
     "build:dev": "pnpm clean && webpack --mode development",
+    "ios:sync": "pnpm build:dev && cap sync ios",
+    "ios:open": "cap open ios",
+    "ios:dev": "pnpm ios:sync && pnpm ios:open",
+    "ios:run": "pnpm ios:sync && cap run ios --no-sync --configuration Debug",
+    "ios:devices": "cap run ios --list",
     "dist": "pnpm build && electron-builder",
     "compile": "pnpm dist",
     "deploy": "pnpm build && gh-pages -d build",
@@ -43,6 +48,8 @@
     ]
   },
   "dependencies": {
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3",
     "@pixi/sound": "^6.1.0",
     "lz-string": "^1.5.0",
     "pixi-filters": "^6.1.5",
@@ -52,6 +59,7 @@
     "@babel/core": "^8.1.5",
     "@babel/preset-env": "^8.1.5",
     "@babel/preset-typescript": "^8.1.5",
+    "@capacitor/cli": "8.6.3",
     "@typescript-eslint/eslint-plugin": "8.75.0",
     "@typescript-eslint/parser": "^8.75.0",
     "babel-loader": "^10.1.1",

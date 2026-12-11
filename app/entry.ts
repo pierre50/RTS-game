@@ -2,7 +2,9 @@ import { Application } from 'pixi.js'
 import './styles.css'
 import Loader from './screens/Loader'
 import { ScreenManager } from './screens/ScreenManager'
+import { configureCapacitorAssets } from './lib/capacitorAssets'
 ;(async () => {
+  configureCapacitorAssets()
   const app = new Application()
 
   await app.init({

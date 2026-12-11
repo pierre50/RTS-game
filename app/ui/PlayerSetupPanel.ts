@@ -303,7 +303,7 @@ export class PlayerSetupPanel {
       teamBtn.type = 'button'
       teamBtn.textContent = player.team == null ? '-' : String(player.team)
       teamBtn.title = t('teamInput')
-      teamBtn.addEventListener('pointerdown', playClickSound)
+      teamBtn.addEventListener('click', playClickSound)
       teamBtn.addEventListener('click', () => this._cycleTeam(index))
       teamCell.appendChild(teamBtn)
       row.appendChild(teamCell)
@@ -317,7 +317,7 @@ export class PlayerSetupPanel {
       swatch.style.backgroundColor = colorData ? colorData.hex : '#fff'
       swatch.title = t('colorSwatch', { color: player.color })
       swatch.setAttribute('aria-label', t('colorSwatch', { color: player.color }))
-      swatch.addEventListener('pointerdown', playClickSound)
+      swatch.addEventListener('click', playClickSound)
       swatch.addEventListener('click', () => this._cycleColor(index))
       colorCell.appendChild(swatch)
       row.appendChild(colorCell)
@@ -335,7 +335,7 @@ export class PlayerSetupPanel {
 
     this.playerCountSelect = document.createElement('select')
     this.playerCountSelect.className = 'ui-select'
-    this.playerCountSelect.addEventListener('pointerdown', playClickSound)
+    this.playerCountSelect.addEventListener('change', playClickSound)
     this.playerCountSelect.addEventListener('change', (evt: Event) =>
       this._setPlayerCount((evt.target as HTMLSelectElement).value)
     )
