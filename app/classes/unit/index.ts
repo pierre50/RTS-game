@@ -66,7 +66,7 @@ type UnitRestoreReferences = {
 type PositionedConfig = { x?: number; y?: number; z?: number | null }
 
 export type UnitSpawnOptions = Omit<Partial<UnitEntity>, keyof UnitRestoreReferences> &
-  UnitRestoreReferences & { i: number; j: number; type: string; owner?: PlayerLike }
+  UnitRestoreReferences & { i: number; j: number; type: string; owner?: PlayerLike; skipCreationSound?: boolean }
 
 function getActionSheet(
   work: string | null | undefined,
@@ -202,7 +202,8 @@ export class Unit extends Instance implements UnitEntity {
     this.loadingType = null
     this.currentSheet = SHEET_TYPES.standing
     this.inactif = true
-    Object.assign(this, options)
+    const { skipCreationSound = false, ...unitOptions } = options
+    Object.assign(this, unitOptions)
     const unitConfig = this.owner.config.units[this.type] as (typeof this.owner.config.units)[string] & PositionedConfig
     Object.assign(this, unitConfig)
     this.size = 1
@@ -252,7 +253,7 @@ export class Unit extends Instance implements UnitEntity {
       this.sailSpritesheet = Assets.cache.get(this.sailSheet)
     }
 
-    if (this.owner.isPlayed && map.ready && this.context.controls.instanceIsAudible?.(this)) {
+    if (!skipCreationSound && this.owner.isPlayed && map.ready && this.context.controls.instanceIsAudible?.(this)) {
       playSoundCue((this.sounds && this.sounds.create) || SOUND_CUES.unit.fallbackCreate)
     }
 

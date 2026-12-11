@@ -47,7 +47,7 @@ type UnitRestoreReferences = {
 }
 
 export type PlayerUnitCreationOptions = Omit<Partial<UnitEntity>, keyof UnitRestoreReferences> &
-  UnitRestoreReferences & { i: number; j: number; type: string; owner?: PlayerLike }
+  UnitRestoreReferences & { i: number; j: number; type: string; owner?: PlayerLike; skipCreationSound?: boolean }
 
 export interface PlayerLike {
   label: string

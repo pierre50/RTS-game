@@ -161,8 +161,10 @@ export class UnitTargeting {
     if (!memory || !map || memory.action !== unit.action) return false
     const target = this.findTarget(memory)
     if (target && this.canObserve(target)) {
-      unit.owner?.views?.observeTarget?.(target, map.revealEverything)
+      // Pixi releases the position on destroy; a retained destination can no
+      // longer be observed even though its identity and grid cell still exist.
       if (target.isDestroyed) return this.finishSearch()
+      unit.owner?.views?.observeTarget?.(target, map.revealEverything)
       if (unit.searchingTarget || !isEntity(unit.dest)) {
         unit.searchingTarget = false
         unit.sendToEvt?.(target, memory.action, { forceRepath: true })

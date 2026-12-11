@@ -1,5 +1,5 @@
 import { isometricToCartesian } from '../lib'
-import { LONG_CLICK_DURATION, IS_MOBILE, MINIMAP_DRAG_THRESHOLD } from '../constants'
+import { LONG_CLICK_DURATION, MINIMAP_DRAG_THRESHOLD } from '../constants'
 import type { ControlsLike, MinimapHostLike } from '../types/context'
 
 type PointerSession = {
@@ -14,6 +14,7 @@ export class MinimapInputController {
   longClick: boolean
   mouseHoldTimeout: ReturnType<typeof setTimeout> | null
   pointerSession: PointerSession | null
+  private toggleMediaQuery?: MediaQueryList
 
   constructor(menu: MinimapHostLike) {
     this.menu = menu
@@ -35,7 +36,22 @@ export class MinimapInputController {
     menu.toggle.setAttribute('aria-label', 'Toggle bottom bar')
     this.updateToggleIcon()
     menu.toggle.addEventListener('pointerdown', this.onTogglePointerDown)
-    if (IS_MOBILE) menu.gameHud.appendChild(menu.toggle)
+    this.toggleMediaQuery = window.matchMedia('(pointer: coarse), (max-width: 800px) and (max-height: 600px)')
+    this.toggleMediaQuery.addEventListener('change', this.updateToggleVisibility)
+    this.updateToggleVisibility()
+  }
+
+  private updateToggleVisibility = (): void => {
+    const { menu } = this
+    if (!menu.toggle) return
+    if (this.toggleMediaQuery?.matches) {
+      menu.gameHud.appendChild(menu.toggle)
+    } else {
+      menu.toggle.remove()
+      // Keep the bottom bar accessible when its toggle disappears on desktop.
+      menu.toggled = false
+      menu.bottombar.classList.remove('hidden')
+    }
   }
 
   onPointerDown = (evt: PointerEvent): void => {
@@ -150,6 +166,7 @@ export class MinimapInputController {
 
   destroy(): void {
     clearTimeout(this.mouseHoldTimeout ?? undefined)
+    this.toggleMediaQuery?.removeEventListener('change', this.updateToggleVisibility)
     this.menu.bottombarMap?.removeEventListener('pointerdown', this.onPointerDown)
     this.menu.bottombarMap?.removeEventListener('pointermove', this.onPointerMove)
     this.menu.bottombarMap?.removeEventListener('pointerup', this.onPointerUp)

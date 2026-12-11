@@ -3,6 +3,41 @@ const test = require('node:test')
 const { world, A, W, U, F, app, load, unitMocks, constants } = require('./helpers/unit-world.cjs')
 const gaia = { label: 'gaia' }
 
+function attachPixiPosition(target) {
+  const { Container } = require('pixi.js')
+  const container = new Container()
+  container.position.set(target.x, target.y)
+  for (const axis of ['x', 'y']) {
+    Object.defineProperty(target, axis, {
+      get: () => container[axis],
+      set: value => {
+        container[axis] = value
+      },
+      configurable: true,
+    })
+  }
+  return container
+}
+
+test('workers resolve a destroyed visible target without reading its released Pixi position', () => {
+  for (const fogEnabled of [false, true]) {
+    const w = world()
+    if (fogEnabled) w.enableFog()
+    const oldGold = w.entity(7, 5, { type: 'Gold', owner: gaia })
+    const position = attachPixiPosition(oldGold)
+    const nextGold = w.entity(6, 6, { type: 'Gold', owner: gaia })
+    const worker = w.unit(4, 5, { sight: 4, work: W.goldminer })
+    worker.sendToGold(oldGold, true)
+    w.removeTarget(oldGold)
+    position.destroy()
+    assert.throws(() => oldGold.x, TypeError)
+    worker.updateTargetOrder()
+    w.arrive(worker)
+    assert.equal(worker.dest, nextGold)
+    assert.equal(worker.action, A.minegold)
+  }
+})
+
 test('hunting and combat search the last observation without following hidden movements', () => {
   for (const action of [A.hunt, A.attack]) {
     const w = world()
@@ -78,7 +113,9 @@ test('unseen death and deletion do not interrupt a chase before its remembered p
   const hunter = w.unit(4, 5, { sight: 4 })
   hunter.sendToHunt(target, true)
   w.moveTarget(target, 18, 18)
+  const position = attachPixiPosition(target)
   w.removeTarget(target)
+  position.destroy()
   hunter.updateTargetOrder()
   assert.equal(hunter.searchingTarget, true)
   assert.equal(hunter.targetMemory.isDestroyed, false)

@@ -24,17 +24,31 @@ export default class LoaderScreen extends Container {
 
   async start(): Promise<void> {
     Object.entries(ASSET_BUNDLES).forEach(([bundleName, assets]) => {
-      Assets.addBundle(bundleName, assets)
+      // Atlases reuse frame names (000.png, etc.). Namespace their global
+      // cache entries while preserving each sheet's local texture names.
+      Assets.addBundle(
+        bundleName,
+        Object.fromEntries(
+          Object.entries(assets).map(([id, src]) => [
+            id,
+            src.endsWith('/texture.json') ? { src, data: { cachePrefix: `${id}/` } } : src,
+          ])
+        )
+      )
     })
 
     for (const { bundle, messageKey } of ASSET_LOAD_SEQUENCE) {
-      this.loadingDiv.textContent = t(messageKey)
+      const onProgress = (progress: number) => {
+        const percent = Math.max(0, Math.min(100, Math.round(progress * 100)))
+        this.loadingDiv.textContent = `${t(messageKey)} ${percent}%`
+      }
+      onProgress(0)
       if (bundle === 'sounds') {
         await loadSounds(Object.keys(ASSET_BUNDLES.sounds), (completed, total) => {
-          this.loadingDiv.textContent = `${t(messageKey)} ${completed}/${total}`
+          onProgress(total > 0 ? completed / total : 1)
         })
       } else {
-        await Assets.loadBundle(bundle)
+        await Assets.loadBundle(bundle, onProgress)
       }
     }
 
