@@ -18,6 +18,7 @@ type GridPoint = { i: number; j: number }
 type Destination = Partial<GridPoint & { x: number; y: number; label: string }>
 type SpriteState = { currentFrame?: number; loop?: boolean }
 type SerializableEntity = RuntimeEntityBase & {
+  assault?: boolean
   ambientWalkAt?: number
   ambientCheckOriginMs?: number
   action?: string | null
@@ -52,6 +53,7 @@ type SerializableEntity = RuntimeEntityBase & {
   work?: string | null
 }
 type SerializablePlayer = PlayerLike & {
+  commander?: { snapshot(): NonNullable<SavedAIState['command']> }
   aiState?: SavedAIState
   difficulty?: string
   enemyBuildingMemory?: Map<string, ThreatMemory>
@@ -171,6 +173,7 @@ function unitData(unit: SerializableEntity): SaveEntityState {
   return {
     ...filterObject(unit, [
       'label',
+      'assault',
       'type',
       'i',
       'j',
@@ -289,6 +292,7 @@ function playerData(player: SerializablePlayer) {
     })
 
     data.aiState = {
+      command: player.commander?.snapshot(),
       phase: player.phase,
       savedAt,
       lastAttackWaveAgo:

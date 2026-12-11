@@ -14,6 +14,7 @@ import {
 import { ACTION_TYPES, FAMILY_TYPES, PLAYER_TYPES, UNIT_TYPES, BUILDING_TYPES, RESOURCE_TYPES } from '../../constants'
 import { AIStrategy } from '../../ai/AIStrategy'
 import { AIEconomy } from '../../ai/AIEconomy'
+import { AICommander } from '../../ai/AICommander'
 import { classifyMilitaryUnits, isAliveUnit } from '../../ai/unitGroups'
 import type {
   AIAge,
@@ -109,6 +110,7 @@ export class AI extends Player {
   difficulty!: string
   strategy!: AIStrategy
   economy!: AIEconomy
+  commander!: AICommander
   stepDelay!: number
   scout!: AIEntityLike | null
   phase!: AIStrategyPlayerLike['phase']
@@ -175,10 +177,25 @@ export class AI extends Player {
     this.navalOperation = null
     this.lastNavalOperationEndedAt = -Infinity
     this.lastNavalOperationFailure = null
+    this.commander = new AICommander(this, this.strategy.military)
   }
 
   getNow() {
     return this.context.scheduler?.elapsedMs || 0
+  }
+
+  getGatheringMultiplier(): number {
+    return 1 + (this.difficultyConfig.gatheringBonus || 0)
+  }
+
+  override isBuildingEligible(type: string): boolean {
+    // Recovery may happen before the age normally permitting an additional TC.
+    if (
+      type === BUILDING_TYPES.townCenter &&
+      !this.buildings.some(building => building.type === type && !building.isDead && !building.isDestroyed)
+    )
+      return true
+    return super.isBuildingEligible(type)
   }
 
   rememberEnemy(enemy: AIEntityLike) {
@@ -345,8 +362,8 @@ export class AI extends Player {
       if (candidate.family === FAMILY_TYPES.animal) {
         return Boolean(
           candidate.strategy === 'attack' ||
-            candidate.action === ACTION_TYPES.attack ||
-            (candidate.dest && 'owner' in candidate.dest && candidate.dest.owner?.label === this.label)
+          candidate.action === ACTION_TYPES.attack ||
+          (candidate.dest && 'owner' in candidate.dest && candidate.dest.owner?.label === this.label)
         )
       }
       return this.isEnemy(candidate.owner)
@@ -737,7 +754,10 @@ export class AI extends Player {
   getStrategySnapshot(state: StrategySnapshotState): AIStrategySnapshot {
     return {
       map: state.map,
-      knownEnemyPositions: this.getEnemyMemories().map(memory => ({ i: memory.i, j: memory.j })),
+      knownEnemyPositions: [...this.getEnemyMemories(), ...(this.commander?.knownBuildings() || [])].map(memory => ({
+        i: memory.i,
+        j: memory.j,
+      })),
       villagers: state.villagers,
       maxVillagers: state.maxVillagers,
       towncenters: this.buildingsByTypes([BUILDING_TYPES.townCenter]),
@@ -820,7 +840,7 @@ export class AI extends Player {
           const buildingType =
             aiTarget.type === RESOURCE_TYPES.berrybush ? BUILDING_TYPES.granary : BUILDING_TYPES.storagePit
           const buildings = this.buildingsByTypes([buildingType])
-          const reserve = this.strategy.getAgeUpReserve()
+          const reserve = this.strategy.getSpendingReserve()
           if (
             canAfford(this, this.config.buildings[buildingType].cost) &&
             this.strategy.canSpendWithReserve(
@@ -850,6 +870,8 @@ export class AI extends Player {
         const currentDest = aiUnit.dest
 
         if (aiAttacker.family !== FAMILY_TYPES.animal) {
+          if (this.commander.isAssigned(aiUnit)) return true
+          if (aiAttacker.type === UNIT_TYPES.villager) return false
           aiUnit.runaway?.(aiAttacker)
           return true
         }
@@ -984,16 +1006,15 @@ export class AI extends Player {
     this.cleanupSets()
 
     // getActiveThreats performs the threat cleanup and reuses its neighborhood scans.
-    actions += this.handleThreatResponses({
-      villagers,
-      waitingMilitary,
-      assaultMilitary,
-      debug: DEBUG,
-    })
+    actions += this.commander.prepare()
 
     // Re-filter from the already-small arrays rather than scanning all military again
-    const refreshedInactifMilitary = inactifMilitary.filter(u => u.inactif && u.action !== ACTION_TYPES.attack)
-    const refreshedWaitingMilitary = waitingMilitary.filter(u => u.inactif && u.action !== ACTION_TYPES.attack)
+    const refreshedInactifMilitary = inactifMilitary.filter(
+      u => u.inactif && u.action !== ACTION_TYPES.attack && !this.commander.isAssigned(u)
+    )
+    const refreshedWaitingMilitary = waitingMilitary.filter(
+      u => u.inactif && u.action !== ACTION_TYPES.attack && !this.commander.isAssigned(u)
+    )
 
     actions += this.economy.handleVillagerActions({
       villagers,
@@ -1029,9 +1050,7 @@ export class AI extends Player {
       notBuiltHouses,
     })
 
-    actions += this.strategy.handleProductionActions(strategySnapshot, DEBUG)
-    actions += this.strategy.handleBuildingActions(strategySnapshot, DEBUG)
-    actions += this.strategy.handleTechnologyActions(strategySnapshot, DEBUG)
+    actions += this.strategy.handleDevelopmentActions(strategySnapshot, DEBUG)
 
     if (DEBUG) console.log('----Step ended')
     return actions

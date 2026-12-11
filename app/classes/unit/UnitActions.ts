@@ -392,7 +392,8 @@ export class UnitActions {
         }
         const resourceKey = getPlayerResourceKey(unit.loadingType)
         if (resourceKey && unit.owner) {
-          unit.owner[resourceKey] = (unit.owner[resourceKey] ?? 0) + (unit.loading ?? 0)
+          unit.owner[resourceKey] =
+            (unit.owner[resourceKey] ?? 0) + (unit.loading ?? 0) * (unit.owner.getGatheringMultiplier?.() ?? 1)
         }
         unit.owner?.isPlayed && menu?.updateTopbar()
         unit.loading = 0

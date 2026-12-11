@@ -45,9 +45,15 @@ export class ActionScheduler {
     app.ticker.add(this._onTick)
   }
 
-  add(callback: () => void, intervalMs: number, name = 'scheduler.task'): number {
+  add(callback: () => void, intervalMs: number, name = 'scheduler.task', initialDelayMs = intervalMs): number {
     const id = this._nextId++
-    this._tasks.set(id, { callback, interval: intervalMs, elapsed: 0, name, createdAt: this.elapsedMs })
+    this._tasks.set(id, {
+      callback,
+      interval: intervalMs,
+      elapsed: intervalMs - initialDelayMs,
+      name,
+      createdAt: this.elapsedMs,
+    })
     return id
   }
 

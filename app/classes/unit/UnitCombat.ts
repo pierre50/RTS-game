@@ -8,7 +8,9 @@ import {
   getInstanceDegree,
   instanceContactInstance,
   playAudibleSoundCue,
+  shouldFleeWhenAttacked,
 } from '../../lib'
+import { AttackCooldown } from '../../lib/AttackCooldown'
 import { Projectile } from '../Projectile'
 import type { RuntimeEntity, UnitEntity } from '../../types/entities'
 import type { RuntimeCell } from '../../types/map'
@@ -19,9 +21,22 @@ function isRuntimeEntity(value: RuntimeEntity | RuntimeCell | null | undefined):
 
 export class UnitCombat {
   unit: UnitEntity
+  cooldown = new AttackCooldown()
 
   constructor(unit: UnitEntity) {
     this.unit = unit
+  }
+
+  startAttackInterval(callback: () => void, immediateFirst: boolean, name: string) {
+    const unit = this.unit
+    const interval = (unit.rateOfFire ?? 1) * 1000
+    const now = unit.context?.scheduler?.elapsedMs ?? 0
+    const delay = this.cooldown.remaining(now, interval, immediateFirst)
+    unit.startInterval?.(callback, interval, delay === 0, name, delay)
+  }
+
+  consumeAttackCooldown(): void {
+    this.cooldown.consume(this.unit.context?.scheduler?.elapsedMs ?? 0, (this.unit.rateOfFire ?? 1) * 1000)
   }
 
   setStandingPose() {
@@ -43,11 +58,9 @@ export class UnitCombat {
     sprite.onComplete = () => {
       sprite.onComplete = undefined
       unit.actionLocked = false
+      sprite.loop = true
       const hadPendingOrder = unit.flushPendingOrder?.()
-      if (hadPendingOrder) {
-        sprite.loop = true
-        return
-      }
+      if (hadPendingOrder) return
       if (!unit.isDead && unit.action === ACTION_TYPES.attack) {
         this.setStandingPose()
       } else {
@@ -60,6 +73,7 @@ export class UnitCombat {
 
   performRangedAttackCycle(launchProjectile: () => void) {
     const unit = this.unit
+    if (unit.actionLocked) return
     if (unit.updateTargetOrder?.()) return
 
     if (!unit.getActionCondition?.(unit.dest)) {
@@ -75,7 +89,56 @@ export class UnitCombat {
       unit.sendToEvt?.(unit.dest ?? null, ACTION_TYPES.attack, { forceRepath: true })
       return
     }
+    this.consumeAttackCooldown()
     this.playSingleAttackAnimation(() => launchProjectile())
+  }
+
+  isAttacked(instance: RuntimeEntity | null) {
+    const unit = this.unit
+    if (unit.context?.editor) {
+      return
+    }
+    if (!instance || unit.isDead) {
+      return
+    }
+    unit.owner?.reportThreat?.(unit, instance)
+    if (shouldFleeWhenAttacked(unit)) {
+      unit.runaway?.(instance)
+      return
+    }
+    if (!unit.getActionCondition?.(instance, ACTION_TYPES.attack)) {
+      return
+    }
+    if (unit.dest === instance) {
+      return
+    }
+    if (
+      (unit.action === ACTION_TYPES.attack || unit.action === ACTION_TYPES.hunt) &&
+      unit.getActionCondition?.(unit.dest) &&
+      unit.isUnitAtDest?.(unit.action, unit.dest)
+    ) {
+      return
+    }
+    if (unit.handleIsAttacked?.(instance, unit)) return
+    const currentDest = unit.dest
+    unit.rememberPreviousTarget?.()
+    const rememberedTask = unit.previousTargetMemory
+    const previousWork = unit.work
+    if (unit.type === UNIT_TYPES.villager) {
+      if (instance.family === FAMILY_TYPES.animal) {
+        unit.sendToHunt?.(instance)
+      } else {
+        unit.sendToAttack?.(instance)
+      }
+    } else {
+      unit.sendTo(instance, ACTION_TYPES.attack)
+    }
+    unit.previousDest = currentDest
+    if (rememberedTask) {
+      unit.previousTargetMemory = rememberedTask
+      unit.owner?.views.trackTarget?.(rememberedTask)
+      unit.previousWork = previousWork
+    }
   }
 
   detect(instance: RuntimeEntity | null) {
@@ -198,21 +261,14 @@ export class UnitCombat {
         )
         map.addChild(projectile)
       }
-      this.performRangedAttackCycle(launchProjectile)
-      if (unit.path?.length || unit.searchingTarget || unit.action !== ACTION_TYPES.attack) return
-      unit.startInterval?.(
-        () => this.performRangedAttackCycle(launchProjectile),
-        (unit.rateOfFire ?? 1) * 1000,
-        false,
-        'unit.rangedAttack'
-      )
+      this.startAttackInterval(() => this.performRangedAttackCycle(launchProjectile), true, 'unit.rangedAttack')
     } else {
       const sprite = unit.sprite
       if (!sprite) return
       sprite.loop = true
       sprite.onComplete = undefined
       unit.setTextures?.(SHEET_TYPES.action)
-      unit.startInterval?.(
+      this.startAttackInterval(
         () => {
           if (unit.updateTargetOrder?.()) return
           const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
@@ -228,6 +284,7 @@ export class UnitCombat {
             unit.sendToEvt?.(dest ?? null, ACTION_TYPES.attack, { forceRepath: true })
             return
           }
+          this.consumeAttackCooldown()
           if (unit.sounds && unit.sounds.hit) {
             playAudibleSoundCue(unit, unit.sounds.hit)
           }
@@ -250,7 +307,6 @@ export class UnitCombat {
             }
           }
         },
-        (unit.rateOfFire ?? 1) * 1000,
         false,
         'unit.meleeAttack'
       )

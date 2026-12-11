@@ -2,6 +2,8 @@ import { BUILDING_TYPES, UNIT_TYPES } from '../constants'
 
 export const AI_DIFFICULTIES = {
   easy: {
+    buildingIntelDelayMs: 45000,
+    gatheringBonus: 0,
     stepDelayBase: 6000,
     popCapMultiplier: 0.7,
     armyCapMultiplier: 1,
@@ -18,6 +20,8 @@ export const AI_DIFFICULTIES = {
     villageCoreRadius: 9,
   },
   medium: {
+    buildingIntelDelayMs: 30000,
+    gatheringBonus: 0,
     stepDelayBase: 4000,
     popCapMultiplier: 1.0,
     armyCapMultiplier: 1.5,
@@ -34,6 +38,8 @@ export const AI_DIFFICULTIES = {
     villageCoreRadius: 10,
   },
   hard: {
+    buildingIntelDelayMs: 25000,
+    gatheringBonus: 0.15,
     stepDelayBase: 2500,
     popCapMultiplier: 1.3,
     armyCapMultiplier: 2,
@@ -57,16 +63,10 @@ export const NEXT_AGE = {
   3: 'IronAge',
 }
 
-export const AGE_UP_COSTS = {
-  1: { food: 500 },
-  2: { food: 800 },
-  3: { food: 1000, gold: 800 },
-}
-
 export const AGE_UP_BUFFERS = {
-  1: { food: 200 },
-  2: { food: 200 },
-  3: { food: 200, gold: 200 },
+  1: { food: 50 },
+  2: { food: 50 },
+  3: { food: 50 },
 }
 
 export const MAX_VILLAGER_PER_AGE = {
@@ -115,7 +115,6 @@ export const MAX_BUILDING_BY_AGE = {
     Stable: 1,
     Academy: 1,
     WatchTower: 3,
-    SentryTower: 2,
   },
   3: {
     StoragePit: 4,
@@ -130,7 +129,6 @@ export const MAX_BUILDING_BY_AGE = {
     Stable: 1,
     Academy: 1,
     WatchTower: 3,
-    SentryTower: 3,
   },
 }
 
@@ -140,6 +138,23 @@ export const MAX_CAVALRY_BY_AGE = { 0: 0, 1: 3, 2: 4, 3: 5 }
 export const MAX_HOPLITE_BY_AGE = { 0: 0, 1: 0, 2: 2, 3: 4 }
 
 export const TECH_PRIORITY_BY_BUILDING = {
+  [BUILDING_TYPES.granary]: [
+    'ResearchWatchTower',
+    'ResearchSentryTower',
+    'ResearchGuardTower',
+    'ResearchBallistaTower',
+  ],
+  [BUILDING_TYPES.market]: [
+    'Woodworking',
+    'Domestication',
+    'GoldMining',
+    'StoneMining',
+    'Artisanship',
+    'Plow',
+    'Craftsmanship',
+    'Irrigation',
+    'Coinage',
+  ],
   [BUILDING_TYPES.barracks]: ['BattleAxe', 'ShortSword', 'BroadSword', 'LongSword'],
   [BUILDING_TYPES.archeryRange]: ['ImprovedBow', 'CompositeBow'],
   [BUILDING_TYPES.storagePit]: [
@@ -152,8 +167,7 @@ export const TECH_PRIORITY_BY_BUILDING = {
     'BronzeShield',
     'IronShield',
   ],
-  [BUILDING_TYPES.market]: ['Woodworking', 'GoldMining', 'StoneMining', 'Domestication'],
-  [BUILDING_TYPES.granary]: ['ResearchWatchTower', 'ResearchSentryTower'],
+  [BUILDING_TYPES.governmentCenter]: ['Ballistics', 'Architecture', 'Alchemy'],
 }
 
 export const BASE_TARGET_VALUE_BY_TYPE = {

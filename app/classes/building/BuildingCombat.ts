@@ -3,34 +3,53 @@ import { getActionCondition, instancesDistance } from '../../lib'
 import { Projectile } from '../Projectile'
 import type { RuntimeEntity } from '../../types/entities'
 import type { Building } from './index'
+import { AttackCooldown } from '../../lib/AttackCooldown'
 
 export class BuildingCombat {
   building: Building
+  target: RuntimeEntity | null = null
+  cooldown = new AttackCooldown()
 
   constructor(building: Building) {
     this.building = building
   }
 
+  isTargetInRange(target: RuntimeEntity | null): boolean {
+    const building = this.building
+    return Boolean(
+      target &&
+      building.isBuilt &&
+      !building.isDead &&
+      building.range &&
+      getActionCondition(building, target, ACTION_TYPES.attack) &&
+      instancesDistance(building, target) <= building.range
+    )
+  }
+
   attackAction(target: RuntimeEntity): void {
     const building = this.building
     if (!building.isBuilt || building.isDead || !building.range || !building.projectile) return
-    const range = building.range
     const projectileType = building.projectile
+    this.target = target
+    const interval = building.rateOfFire * 1000
+    const delay = this.cooldown.remaining(building.context.scheduler.elapsedMs, interval, true)
     const {
       context: { map },
     } = building
-    building.startAttackInterval(() => {
-      if (
-        building.isBuilt &&
-        getActionCondition(building, target, ACTION_TYPES.attack) &&
-        instancesDistance(building, target) <= range
-      ) {
-        const projectile = new Projectile({ owner: building, type: projectileType, target }, building.context)
-        map.addChild(projectile)
-      } else {
-        building.stopAttackInterval()
-      }
-    }, building.rateOfFire)
+    building.startAttackInterval(
+      () => {
+        if (this.isTargetInRange(target)) {
+          this.cooldown.consume(building.context.scheduler.elapsedMs, interval)
+          const projectile = new Projectile({ owner: building, type: projectileType, target }, building.context)
+          map.addChild(projectile)
+        } else {
+          building.stopAttackInterval()
+          this.target = null
+        }
+      },
+      building.rateOfFire,
+      delay
+    )
   }
 
   detect(instance: RuntimeEntity): void {
@@ -39,8 +58,8 @@ export class BuildingCombat {
     if (
       building.isBuilt &&
       building.range &&
+      !(building.attackIntervalId != null && this.isTargetInRange(this.target)) &&
       instance.family !== FAMILY_TYPES.animal &&
-      !building.attackIntervalId &&
       getActionCondition(building, instance, ACTION_TYPES.attack) &&
       instancesDistance(building, instance) <= building.range
     ) {
@@ -56,6 +75,7 @@ export class BuildingCombat {
     if (
       building.isBuilt &&
       building.range &&
+      !(building.attackIntervalId != null && this.isTargetInRange(this.target)) &&
       getActionCondition(building, instance, ACTION_TYPES.attack) &&
       instancesDistance(building, instance) <= building.range
     ) {

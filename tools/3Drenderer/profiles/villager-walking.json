@@ -1,0 +1,24 @@
+{
+  "name": "villager-walking",
+  "reference": "public/assets/graphics/units/villager/default/walking/texture.json",
+  "directions": ["south", "southwest", "west", "northwest", "north"],
+  "yaw_degrees": [0, 45, 90, 135, 180],
+  "frames_per_direction": 15,
+  "animation_speed": 0.3,
+  "canvas": [64, 64],
+  "ground_anchor": [32, 48],
+  "body_height_pixels": 34,
+  "elevation_degrees": 30,
+  "supersampling": 4,
+  "samples": 32,
+  "phase_offset": 0,
+  "lighting": {"ambient": 0.8, "key_energy": 2.0, "fill_energy": 0.6},
+  "rig": {
+    "orientation_node": "Cube.001",
+    "forward_axis": [1, 0, 0],
+    "motion_root": "RootNode",
+    "body_materials": ["Buddy bronze soldier"],
+    "equipment_prefix": "Equipment_",
+    "equipment_groups": {}
+  }
+}

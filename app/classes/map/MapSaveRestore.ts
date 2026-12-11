@@ -39,6 +39,7 @@ type AIThreatRuntime = {
   count?: number
 }
 type AIPlayerMemoryState = PlayerLike & {
+  commander?: { restore(saved?: SavedAIState['command']): void }
   phase: string
   lastAttackWaveAt: number
   getNow(): number
@@ -270,6 +271,7 @@ export function restoreAIState(player: PlayerLike, savedPlayer: SavedPlayer, con
   const state = savedPlayer.aiState
   // Narrowed to the concrete AI player's bookkeeping fields — see AIPlayerMemoryState.
   const aiPlayer = player as AIPlayerMemoryState
+  aiPlayer.commander?.restore(state.command)
   const now = aiPlayer.getNow()
   const validPhases = new Set(['economy', 'military_build', 'attack'])
   if (state.phase && validPhases.has(state.phase)) {

@@ -4,7 +4,6 @@ import { canAfford, canPlaceBuildingAt, getPositionInGridAroundInstance, instanc
 import { AIMilitary } from './AIMilitary'
 import {
   AGE_UP_BUFFERS,
-  AGE_UP_COSTS,
   AI_DIFFICULTIES,
   MAX_ARCHER_BY_AGE,
   MAX_BUILDING_BY_AGE,
@@ -72,6 +71,8 @@ const NAVAL_TRANSPORT_MIN_ARMY = 4
 
 export class AIStrategy {
   private traversal = new GridTraversal<RuntimeCell>()
+  private landGrid?: RuntimeCell[][]
+  private landAccessCache = new Map<string, AILandAccessDiagnostic>()
   ai: AIStrategyPlayerLike
   difficulty: string
   difficultyConfig: AIDifficultyConfig
@@ -124,7 +125,8 @@ export class AIStrategy {
   canResearchTech(techKey: string): boolean {
     const { ai } = this
     const tech = ai.techs[techKey]
-    if (!tech?.conditions) return true
+    if (!tech) return false
+    if (!tech.conditions) return true
     return tech.conditions.every((cond: AITechCondition) => {
       if (cond.key === 'age') {
         const ageValue = typeof cond.value === 'number' ? cond.value : Number(cond.value)
@@ -250,13 +252,22 @@ export class AIStrategy {
   getEconomicDemand(): AIResourceAmount {
     const { ai } = this
     const demand: Record<keyof AIResourceAmount, number> = { food: 0, wood: 0, gold: 0, stone: 0 }
-    const nextAgeKey = ai.age + 1
-    const nextAgeCost = (AGE_UP_COSTS as Record<number, AIResourceAmount>)[nextAgeKey]
-    if (nextAgeCost) {
-      const maxVillagers = Math.floor(this.maxVillagerPerAge[ai.age] * ai.difficultyConfig.popCapMultiplier)
-      const shouldReserveAgeUp = ai.population >= Math.floor(maxVillagers * 0.7)
-      for (const [resource, amount] of resourceEntries(nextAgeCost)) {
-        demand[resource] += shouldReserveAgeUp ? amount : Math.max(0, amount - ai[resource])
+    const plannedCosts: AIResourceAmount = { ...this.getNextAgePlan()?.budget }
+    const technology = this.getPlannedTechnology()
+    for (const [resource, amount] of resourceEntries(technology?.cost)) {
+      plannedCosts[resource] = (plannedCosts[resource] || 0) + amount
+    }
+    const towers = this.getLivingBuildings(BUILDING_TYPES.watchTower).length
+    const missingTowers = Math.max(0, this.getDesiredTowerCount() - towers)
+    plannedCosts.stone =
+      (plannedCosts.stone || 0) + missingTowers * (ai.config.buildings[BUILDING_TYPES.watchTower]?.cost?.stone || 0)
+    for (const [resource, amount] of resourceEntries(plannedCosts)) {
+      demand[resource] = Math.max(0, amount - ai[resource])
+    }
+
+    for (const type of [BUILDING_TYPES.granary, BUILDING_TYPES.storagePit]) {
+      if (ai.age >= 1 && !this.getLivingBuildings(type).length) {
+        demand.wood += ai.config.buildings[type]?.cost?.wood || 0
       }
     }
 
@@ -283,12 +294,73 @@ export class AIStrategy {
   }
 
   getAgeUpReserve(): AIResourceAmount {
-    const { ai } = this
-    const nextAgeCost = (AGE_UP_COSTS as Record<number, AIResourceAmount>)[ai.age + 1]
-    if (!nextAgeCost) return {}
+    if (!this.isReadyToSaveForAge()) return {}
+    return this.getNextAgePlan()?.budget || {}
+  }
 
-    const maxVillagers = Math.floor(this.maxVillagerPerAge[ai.age] * ai.difficultyConfig.popCapMultiplier)
-    return ai.population >= Math.floor(maxVillagers * 0.7) ? nextAgeCost : {}
+  getLivingBuildings(type: string): AIBuildingLike[] {
+    return (this.ai.buildings || []).filter(
+      building => building.type === type && !building.isDead && !building.isDestroyed
+    )
+  }
+
+  getNextAgePlan(): { type: string; budget: AIResourceAmount } | null {
+    const nextAge = (this.ai.age + 1) as 1 | 2 | 3
+    const type = this.nextAge[nextAge]
+    const cost = type && this.ai.techs?.[type]?.cost
+    if (!type || !cost || this.isTechnologyInProgress(type, this.getLivingBuildings(BUILDING_TYPES.townCenter)))
+      return null
+    const buffer = AGE_UP_BUFFERS[nextAge] || {}
+    const budget = { ...cost }
+    for (const [resource, amount] of resourceEntries(buffer)) budget[resource] = (budget[resource] || 0) + amount
+    return { type, budget }
+  }
+
+  isReadyToSaveForAge(): boolean {
+    if (this.ai.commander?.state.level === 'emergency') return false
+    const villagers = this.ai.getLivingUnitsByType?.(UNIT_TYPES.villager).length || 0
+    const maxVillagers = Math.floor(this.maxVillagerPerAge[this.ai.age] * this.difficultyConfig.popCapMultiplier)
+    return villagers >= Math.floor(maxVillagers * 0.8)
+  }
+
+  getDesiredTowerCount(): number {
+    return this.maxBuildingByAge[this.ai.age]?.[BUILDING_TYPES.watchTower] || 0
+  }
+
+  getPlannedTechnology(): { type: string; buildings: AIBuildingLike[]; cost: AIResourceAmount } | null {
+    if (this.ai.commander?.state.level === 'emergency') return null
+    if ((this.ai.getLivingUnitsByType?.(UNIT_TYPES.villager).length || 0) < 8) return null
+    for (const [buildingType, techList] of Object.entries(this.techPriorityByBuilding)) {
+      const buildings = this.getLivingBuildings(buildingType).filter(
+        building => building.isBuilt && !building.technology
+      )
+      if (!buildings.length) continue
+      for (const type of techList) {
+        if (this.ai.technologies.includes(type) || !this.canResearchTech(type)) continue
+        if (this.isTechnologyInProgress(type, this.getLivingBuildings(buildingType))) continue
+        // Build the first tower before spending stone on its upgrades.
+        if (
+          buildingType === BUILDING_TYPES.granary &&
+          type !== 'ResearchWatchTower' &&
+          !this.getLivingBuildings(BUILDING_TYPES.watchTower).some(tower => tower.isBuilt)
+        )
+          continue
+        return { type, buildings, cost: this.ai.techs[type].cost || {} }
+      }
+    }
+    return null
+  }
+
+  getSpendingReserve(): AIResourceAmount {
+    const reserve = { ...this.getAgeUpReserve() }
+    const technology = this.getPlannedTechnology()
+    if (technology) {
+      const foodBuffer = Math.max(0, 50 - (reserve.food || 0))
+      for (const [resource, amount] of resourceEntries(technology.cost))
+        reserve[resource] = (reserve[resource] || 0) + amount
+      reserve.food = (reserve.food || 0) + foodBuffer
+    }
+    return reserve
   }
 
   canSpendWithReserve(cost: AIResourceAmount, reserve: AIResourceAmount = {}): boolean {
@@ -313,6 +385,7 @@ export class AIStrategy {
       if (unitsBought >= unitsNeeded) break
       if (
         building &&
+        (building.queue?.length || 0) < 2 &&
         this.canSpendWithReserve(unitCost, reserve) &&
         building.buyUnit?.(unitType, false, false, extra)
       ) {
@@ -398,14 +471,27 @@ export class AIStrategy {
       return { reachable: false, reason: 'invalid_land_anchor', distance: Infinity, visited: 0 }
     }
 
-    const maxVisited = Math.min((map.size + 1) ** 2, 18000)
+    // Connectivity uses immutable terrain only (not units or buildings). Cache
+    // routes so strategic knowledge of many settlements does not multiply BFS.
+    if (this.landGrid !== map.grid) {
+      this.landGrid = map.grid
+      this.landAccessCache.clear()
+    }
+    const key = `${start.i},${start.j}:${goal.i},${goal.j}`
+    const cached = this.landAccessCache.get(key)
+    if (cached) return cached
+
+    const maxVisited = (map.size + 1) ** 2
     const result = this.traversal.search(map.grid, start, maxVisited, cell => this.isLandPassable(cell), goal)
-    return {
+    const diagnostic: AILandAccessDiagnostic = {
       reachable: result.found,
       reason: result.found ? 'land_path' : result.visited >= maxVisited ? 'land_search_cap' : 'no_land_path',
       distance: result.distance,
       visited: result.visited,
     }
+    if (this.landAccessCache.size >= 256) this.landAccessCache.clear()
+    this.landAccessCache.set(key, diagnostic)
+    return diagnostic
   }
 
   areLandConnected(a: AIGridPosition, b: AIGridPosition): boolean {
@@ -413,7 +499,7 @@ export class AIStrategy {
   }
 
   getPrimaryEnemyAnchor(): AIGridPosition | null {
-    const buildings = this.ai.getEnemyMemories({ family: FAMILY_TYPES.building })
+    const buildings = this.getKnownEnemyBuildings()
     return buildings.find(memory => memory.type === BUILDING_TYPES.townCenter) || buildings[0] || null
   }
 
@@ -422,7 +508,7 @@ export class AIStrategy {
     if (ai.age < 1 || militaryCount < NAVAL_TRANSPORT_MIN_ARMY) return false
     const home = ai.getHomeAnchor()
     if (!home) return false
-    const knownBuildings = ai.getEnemyMemories({ family: FAMILY_TYPES.building })
+    const knownBuildings = this.getKnownEnemyBuildings()
     if (!knownBuildings.length) return false
     const diagnostics = knownBuildings.map(memory => this.getLandAccessDiagnostic(home, memory))
     ai.lastNavalConnectivity = diagnostics.find(diagnostic => !diagnostic.reachable) || diagnostics[0]
@@ -475,11 +561,13 @@ export class AIStrategy {
   getPrimaryTransportTarget(): AIGridPosition | null {
     const home = this.ai.getHomeAnchor()
     if (!home) return null
-    return (
-      this.ai
-        .getEnemyMemories({ family: FAMILY_TYPES.building })
-        .find(memory => !this.getLandAccessDiagnostic(home, memory).reachable) || null
-    )
+    return this.getKnownEnemyBuildings().find(memory => !this.getLandAccessDiagnostic(home, memory).reachable) || null
+  }
+
+  getKnownEnemyBuildings() {
+    const memories = this.ai.getEnemyMemories({ family: FAMILY_TYPES.building })
+    const labels = new Set(memories.map(memory => memory.label || memory.instance?.label))
+    return [...memories, ...(this.ai.commander?.knownBuildings() || []).filter(memory => !labels.has(memory.label))]
   }
 
   hasUsableTransportDock(
@@ -707,7 +795,7 @@ export class AIStrategy {
 
     if (this.shouldBuildDock(opportunity)) {
       const dockCost = ai.config.buildings[BUILDING_TYPES.dock]?.cost || {}
-      const dockReserve = this.getAgeUpReserve()
+      const dockReserve = this.getSpendingReserve()
       const position = this.findDockPosition(snapshot, opportunity)
       if (
         position &&
@@ -793,10 +881,12 @@ export class AIStrategy {
     } = snapshot
 
     let actions = 0
-    const reserve = this.getEconomicDemand()
+    const reserve = this.getSpendingReserve()
+    const queued = (buildings: AIBuildingLike[]) =>
+      buildings.reduce((sum, building) => sum + (building.queue?.length || 0), 0)
 
     actions += this.buyUnits(
-      villagers.length,
+      villagers.length + queued(towncenters),
       maxVillagers,
       towncenters,
       UNIT_TYPES.villager,
@@ -804,10 +894,32 @@ export class AIStrategy {
       reserve,
       debug
     )
-    actions += this.buyUnits(infantry.length, maxInfantry, barracks, infantryUnit, undefined, reserve, debug)
-    actions += this.buyUnits(archers.length, maxArcher, archeryRanges, archerUnit, undefined, reserve, debug)
-    actions += this.buyUnits(cavalry.length, maxCavalry, stables, 'Scout', undefined, reserve, debug)
-    actions += this.buyUnits(hoplites.length, maxHoplite, academies, 'Hoplite', undefined, reserve, debug)
+    const production = [
+      { kind: 'infantry', count: infantry.length, max: maxInfantry, buildings: barracks, type: infantryUnit },
+      { kind: 'archers', count: archers.length, max: maxArcher, buildings: archeryRanges, type: archerUnit },
+      { kind: 'cavalry', count: cavalry.length, max: maxCavalry, buildings: stables, type: 'Scout' },
+    ]
+    const preferred = this.ai.commander?.state.preferredUnit
+    production.sort((a, b) => Number(b.kind === preferred) - Number(a.kind === preferred))
+    for (const group of production)
+      actions += this.buyUnits(
+        group.count + queued(group.buildings),
+        group.max,
+        group.buildings,
+        group.type,
+        undefined,
+        reserve,
+        debug
+      )
+    actions += this.buyUnits(
+      hoplites.length + queued(academies),
+      maxHoplite,
+      academies,
+      'Hoplite',
+      undefined,
+      reserve,
+      debug
+    )
     actions += this.handleNavalActions(snapshot, reserve, debug)
     return actions
   }
@@ -855,6 +967,8 @@ export class AIStrategy {
     if (villagers.length < 8) return false
     if (pendingFarms > 0) return false
     if (emptyBuiltFarms.length >= Math.max(1, Math.ceil(villagers.length / 14))) return false
+    if (villagersOnFood < Math.ceil(villagers.length * 0.4) && (ai.food < 300 || this.getEconomicDemand().food))
+      return true
 
     const aliveAnimals = [...ai.foundedAnimals].filter((animal: AIEntityLike) => !animal.isDead).length
     const deadAnimals = [...ai.foundedDeadAnimals].filter(
@@ -912,7 +1026,6 @@ export class AIStrategy {
       stables,
       academies,
       watchTowers,
-      sentryTowers,
       notBuiltHouses,
     } = snapshot
 
@@ -932,13 +1045,17 @@ export class AIStrategy {
       [BUILDING_TYPES.stable]: stables,
       [BUILDING_TYPES.academy]: academies,
       [BUILDING_TYPES.watchTower]: watchTowers,
-      [BUILDING_TYPES.sentryTower]: sentryTowers,
       [BUILDING_TYPES.dock]: ai.buildingsByTypes([BUILDING_TYPES.dock]),
     }
 
-    const isEnemyFacing = (origin: AIGridPosition) => (cell: AIGridPosition) =>
-      knownEnemyPositions.every(enemy => instancesDistance(cell, enemy) <= instancesDistance(origin, enemy))
-    const ageUpReserve = this.getAgeUpReserve()
+    const isEnemyFacing = (origin: AIGridPosition) => {
+      const nearest = knownEnemyPositions
+        .slice()
+        .sort((a, b) => instancesDistance(origin, a) - instancesDistance(origin, b))[0]
+      return (cell: AIGridPosition) =>
+        !nearest || instancesDistance(cell, nearest) <= instancesDistance(origin, nearest)
+    }
+    const ageUpReserve = this.getSpendingReserve()
     const buy = (
       condition: boolean,
       buildingType: string,
@@ -957,11 +1074,59 @@ export class AIStrategy {
     let actions = 0
     const desiredBarracks = this.getDesiredBarracksCount(snapshot)
 
+    if (!towncenters.length && snapshot.villagers.length) {
+      if (
+        buy(true, BUILDING_TYPES.townCenter, () => getPositionInGridAroundInstance(anchor, map.grid, [4, 18], 2), false)
+      )
+        actions++
+      // Re-establish a drop site before spending the recovery budget elsewhere.
+      return actions
+    }
+
     if (
       buy(
         ai.population + 2 > ai.populationMax && !notBuiltHouses.length,
         BUILDING_TYPES.house,
         () => getPositionInGridAroundInstance(anchor, map.grid, [6, 10], 0),
+        false
+      )
+    )
+      actions++
+
+    if (
+      buy(ai.age >= 1 && granarys.length === 0, BUILDING_TYPES.granary, () =>
+        getPositionInGridAroundInstance(anchor, map.grid, [4, 12], 1)
+      )
+    )
+      actions++
+
+    if (
+      buy(ai.age >= 1 && storagepits.length === 0, BUILDING_TYPES.storagePit, () =>
+        getPositionInGridAroundInstance(anchor, map.grid, [4, 12], 1)
+      )
+    )
+      actions++
+
+    if (
+      buy(
+        this.shouldBuyFarm(snapshot),
+        BUILDING_TYPES.farm,
+        () => {
+          const buildings = [...granarys, ...towncenters]
+          for (const building of buildings) {
+            const position = getPositionInGridAroundInstance(
+              building,
+              map.grid,
+              [2, 10],
+              2,
+              false,
+              isEnemyFacing(building),
+              false
+            )
+            if (position) return position
+          }
+          return null
+        },
         false
       )
     )
@@ -975,7 +1140,7 @@ export class AIStrategy {
       actions++
 
     if (
-      buy(markets.length === 0, BUILDING_TYPES.market, () =>
+      buy(ai.age >= 1 && granarys.some(granary => granary.isBuilt) && markets.length === 0, BUILDING_TYPES.market, () =>
         getPositionInGridAroundInstance(anchor, map.grid, [6, 20], 1, false, isEnemyFacing(anchor))
       )
     )
@@ -1025,35 +1190,10 @@ export class AIStrategy {
       actions++
 
     if (
-      buy(this.shouldBuyFarm(snapshot), BUILDING_TYPES.farm, () => {
-        const buildings = [...granarys, ...towncenters]
-        for (const building of buildings) {
-          const position = getPositionInGridAroundInstance(
-            building,
-            map.grid,
-            [2, 10],
-            2,
-            false,
-            isEnemyFacing(building),
-            false
-          )
-          if (position) return position
-        }
-        return null
-      })
-    )
-      actions++
-
-    if (
-      buy(ai.technologies.includes('ResearchWatchTower'), BUILDING_TYPES.watchTower, () =>
-        getPositionInGridAroundInstance(anchor, map.grid, [6, 15], 2, false, isEnemyFacing(anchor))
-      )
-    )
-      actions++
-
-    if (
-      buy(ai.technologies.includes('ResearchSentryTower'), BUILDING_TYPES.sentryTower, () =>
-        getPositionInGridAroundInstance(anchor, map.grid, [6, 15], 2, false, isEnemyFacing(anchor))
+      buy(
+        ai.technologies.includes('ResearchWatchTower') && watchTowers.length < this.getDesiredTowerCount(),
+        BUILDING_TYPES.watchTower,
+        () => getPositionInGridAroundInstance(anchor, map.grid, [6, 15], 2, false, isEnemyFacing(anchor))
       )
     )
       actions++
@@ -1079,44 +1219,26 @@ export class AIStrategy {
   }
 
   handleTechnologyActions(snapshot: AIStrategySnapshot, debug: boolean = false): number {
-    const { ai } = this
-    const { maxVillagers, towncenters, barracks, archeryRanges, storagepits, markets, granarys } = snapshot
     let actions = 0
-
-    const nextAgeKey = (ai.age + 1) as 1 | 2 | 3
-    if (ai.nextAge[nextAgeKey]) {
-      const cost = (AGE_UP_COSTS as Record<number, AIResourceAmount>)[nextAgeKey] || {}
-      const buffer = (AGE_UP_BUFFERS as Record<number, AIResourceAmount>)[nextAgeKey] || {}
-      const popReady = ai.population >= Math.floor(maxVillagers * 0.8)
-      const resReady = resourceEntries(cost).every(([res, amount]) => ai[res] >= amount + (buffer[res] || 0))
-      if (popReady && resReady && !this.isTechnologyInProgress(ai.nextAge[nextAgeKey], towncenters)) {
-        actions += this.buyTechnology(towncenters, ai.nextAge[nextAgeKey], {}, debug)
-      }
+    const age = this.getNextAgePlan()
+    if (age && this.isReadyToSaveForAge() && this.canSpendWithReserve(age.budget)) {
+      actions += this.buyTechnology(snapshot.towncenters, age.type, {}, debug)
     }
 
-    const buildingListByType = {
-      [BUILDING_TYPES.barracks]: barracks,
-      [BUILDING_TYPES.archeryRange]: archeryRanges,
-      [BUILDING_TYPES.storagePit]: storagepits,
-      [BUILDING_TYPES.market]: markets,
-      [BUILDING_TYPES.granary]: granarys,
+    const technology = this.getPlannedTechnology()
+    if (technology) {
+      const reserve = this.getAgeUpReserve()
+      reserve.food = Math.max(reserve.food || 0, 50)
+      actions += this.buyTechnology(technology.buildings, technology.type, reserve, debug)
     }
-    const ageUpReserve = this.getAgeUpReserve()
-    for (const [buildingType, techList] of Object.entries(ai.techPriorityByBuilding) as [string, string[]][]) {
-      const buildings = buildingListByType[buildingType]
-      if (!buildings?.length) continue
-      for (const tech of techList) {
-        if (ai.technologies.includes(tech)) continue
-        if (!this.canResearchTech(tech)) continue
-        if (this.isTechnologyInProgress(tech, buildings)) continue
-        const bought = this.buyTechnology(buildings, tech, ageUpReserve, debug)
-        if (bought) {
-          actions += bought
-          break
-        }
-      }
-    }
+    return actions
+  }
 
+  handleDevelopmentActions(snapshot: AIStrategySnapshot, debug: boolean = false): number {
+    // Let idle production buildings start research before filling their queues again.
+    let actions = this.handleTechnologyActions(snapshot, debug)
+    actions += this.handleBuildingActions(snapshot, debug)
+    actions += this.handleProductionActions(snapshot, debug)
     return actions
   }
 }

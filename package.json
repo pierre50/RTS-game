@@ -9,6 +9,7 @@
     "url": "git+https://github.com/pierre50/RTS-game.git"
   },
   "scripts": {
+    "3drenderer": "node tools/3Drenderer/cli.cjs",
     "clean": "rimraf build",
     "dev": "webpack serve --mode development",
     "start": "pnpm dev",

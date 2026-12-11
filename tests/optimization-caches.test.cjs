@@ -16,6 +16,7 @@ const { AI } = load(app('classes/players/AIPlayer.ts'), {
   '../../constants': constants,
   '../../ai/AIStrategy': {},
   '../../ai/AIEconomy': {},
+  '../../ai/AICommander': {},
   '../../ai/unitGroups': {},
 })
 

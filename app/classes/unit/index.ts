@@ -26,7 +26,6 @@ import {
   getSailAnimationFrames,
   playSoundCue,
   playSelectionSound,
-  shouldFleeWhenAttacked,
   sendUnitToTransport,
   isTransportBoat,
   canUnitEnterTransport,
@@ -740,43 +739,7 @@ export class Unit extends Instance implements UnitEntity {
   }
 
   isAttacked(instance: RuntimeEntity | null) {
-    if (this.context.editor) {
-      return
-    }
-    if (!instance || this.isDead) {
-      return
-    }
-    this.owner.reportThreat?.(this, instance)
-    if (shouldFleeWhenAttacked(this)) {
-      this.runaway(instance)
-      return
-    }
-    if (!this.getActionCondition(instance, ACTION_TYPES.attack)) {
-      return
-    }
-    if (this.dest === instance) {
-      return
-    }
-    if (this.handleIsAttacked?.(instance, this)) return
-    const currentDest = this.dest
-    this.rememberPreviousTarget()
-    const rememberedTask = this.previousTargetMemory
-    const previousWork = this.work
-    if (this.type === UNIT_TYPES.villager) {
-      if (instance.family === FAMILY_TYPES.animal) {
-        this.sendToHunt(instance)
-      } else {
-        this.sendToAttack(instance)
-      }
-    } else {
-      this.sendTo(instance, ACTION_TYPES.attack)
-    }
-    this.previousDest = currentDest
-    if (rememberedTask) {
-      this.previousTargetMemory = rememberedTask
-      this.owner.views.trackTarget?.(rememberedTask)
-      this.previousWork = previousWork
-    }
+    return this.unitCombat.isAttacked(instance)
   }
 
   stop() {
@@ -803,12 +766,18 @@ export class Unit extends Instance implements UnitEntity {
     this.setTextures(SHEET_TYPES.standing)
   }
 
-  override startInterval(callback: () => void, time: number, immediate = true, name = 'unit.interval') {
+  override startInterval(
+    callback: () => void,
+    time: number,
+    immediate = true,
+    name = 'unit.interval',
+    initialDelay = time
+  ) {
     if (this.isDead) {
       return
     }
     this.stopInterval()
-    this.interval = this.context.scheduler.add(callback, time, name)
+    this.interval = this.context.scheduler.add(callback, time, name, immediate ? time : initialDelay)
     if (immediate) callback()
   }
 

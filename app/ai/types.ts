@@ -5,6 +5,7 @@ import type { RuntimeCell, RuntimeMap } from '../types/map'
 import type { PlayerLike } from '../types/player'
 import type { RuntimeEntity, UnitCreationExtra } from '../types/entities'
 import type { ConfigValue } from '../types/config'
+import type { AICommander } from './AICommander'
 
 export type AIResourceName = 'wood' | 'food' | 'gold' | 'stone'
 
@@ -41,6 +42,7 @@ export type AIEntityLike = {
   action?: string | null
   work?: string | null
   previousWork?: string | null
+  previousTargetMemory?: { label: string; action: string } | null
   dest?: AIEntityLike | RuntimeEntity | RuntimeCell | TransportCell | null
   previousDest?: AIEntityLike | RuntimeEntity | RuntimeCell | TransportCell | null
   currentCell?: RuntimeCell | null
@@ -136,6 +138,8 @@ type AITechConfig = {
 }
 
 export type AIDifficultyConfig = {
+  buildingIntelDelayMs?: number
+  gatheringBonus?: number
   stepDelayBase: number
   popCapMultiplier: number
   armyCapMultiplier: number
@@ -176,6 +180,10 @@ type AIEconomyLike = {
 }
 
 export type AIStrategyPlayerLike = {
+  commander?: AICommander
+  enemyPlayers?(): { buildings: AIEntityLike[] }[]
+  getVisibleHostilesNear?(target: AIEntityLike, radius?: number): AIEntityLike[]
+  getActiveThreats?(): { target: AIEntityLike; hostiles: AIEntityLike[] }[]
   label?: string
   i: number
   j: number

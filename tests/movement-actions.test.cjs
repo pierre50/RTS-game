@@ -80,6 +80,42 @@ const constants = {
   },
 }
 
+test('gathering advantage applies once on actual delivery and leaves normal players unchanged', () => {
+  const { UnitActions } = loadModule('app/classes/unit/UnitActions.ts', {
+    'pixi.js': { Assets: { cache: { get: () => null } } },
+    '../../constants': {
+      ...constants,
+      LOADING_FOOD_TYPES: ['berry'],
+      LOADING_TYPES: { wood: 'wood' },
+      SOUND_CUES: {},
+      TYPE_ACTION: {},
+    },
+    '../../lib': {},
+    '../Projectile': { Projectile: class {} },
+    '../../lib/buildings/towers': {},
+  })
+  for (const bonus of [false, true]) {
+    for (const cargo of ['wood', 'berry']) {
+      const owner = { wood: 0, food: 0, ...(bonus ? { getGatheringMultiplier: () => 1.15 } : {}) }
+      const unit = {
+        owner,
+        sprite: {},
+        loading: 10,
+        loadingType: cargo,
+        getActionCondition: () => true,
+        stop: () => {},
+      }
+      const actions = new UnitActions(unit)
+      actions.getAction('delivery')
+      const resource = cargo === 'wood' ? 'wood' : 'food'
+      assert.equal(owner[resource], bonus ? 11.5 : 10)
+      assert.equal(unit.loading, 0)
+      actions.getAction('delivery')
+      assert.equal(owner[resource], bonus ? 11.5 : 10)
+    }
+  }
+})
+
 test('woodcutter delivers a full load before taking more wood', () => {
   const calls = []
   const tree = { family: 'resource', hitPoints: 0, quantity: 20, selected: false }

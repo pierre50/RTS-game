@@ -45,10 +45,11 @@ export class Instance extends Container {
     callback: () => void,
     time: number,
     immediate = true,
-    name = `${this.family || 'instance'}.interval`
+    name = `${this.family || 'instance'}.interval`,
+    initialDelay = time
   ): void {
     this.stopInterval()
-    this.interval = this.context.scheduler.add(callback, time, name)
+    this.interval = this.context.scheduler.add(callback, time, name, immediate ? time : initialDelay)
     if (immediate) callback()
   }
 

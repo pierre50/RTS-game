@@ -24,6 +24,10 @@ import {
 } from './shared'
 
 type AiDebugPlayer = DevPlayer & {
+  commander?: {
+    state: { reason: string; level: string; style: string; operation: { target: string; stage: string } | null }
+    knownBuildings(): unknown[]
+  }
   difficulty?: string
   phase?: string
   population?: number
@@ -270,9 +274,16 @@ function getAiDebugLines(aiPlayers: AiDebugPlayer[], targetIndex: number | null 
       ai.scout && !ai.scout.isDead ? (ai.scout.inactif ? 'idle' : ai.scout.dest ? 'moving' : 'active') : 'none'
 
     lines.push(`AI [${idx}] ${ai.label} (${ai.difficulty})`)
+    if (ai.commander) {
+      const { state } = ai.commander
+      lines.push(`Orders: ${state.reason} | Defense ${state.level} | Style ${state.style}`)
+      lines.push(
+        `Strategic buildings ${ai.commander.knownBuildings().length} | Objective ${state.operation?.target || 'none'}`
+      )
+    }
     lines.push(`Phase ${ai.phase} | Age ${ai.age} | Pop ${ai.population}/${ai.populationMax} | Step ${ai.stepDelay}ms`)
     lines.push(
-      `Res W:${ai.wood} F:${ai.food} S:${ai.stone} G:${ai.gold} | Demand W:${demand.wood} F:${demand.food} S:${demand.stone} G:${demand.gold}`
+      `Res W:${Math.floor(ai.wood || 0)} F:${Math.floor(ai.food || 0)} S:${Math.floor(ai.stone || 0)} G:${Math.floor(ai.gold || 0)} | Demand W:${demand.wood} F:${demand.food} S:${demand.stone} G:${demand.gold}`
     )
     lines.push(
       `Eco vil ${villagers.length}/${maxVil} | food ${workerSnapshot.villagersOnFood.length}/${workerTargets.maxVillagersOnFood} | wood ${workerSnapshot.villagersOnWood.length}/${workerTargets.maxVillagersOnWood} | gold ${workerSnapshot.villagersOnGold.length}/${workerTargets.maxVillagersOnGold} | stone ${workerSnapshot.villagersOnStone.length}/${workerTargets.maxVillagersOnStone}`

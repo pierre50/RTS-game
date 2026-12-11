@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3Drenderer — Buddy / Villager</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #131d18; color: #f0eddd; }
+  body { max-width: 1440px; margin: auto; padding: 32px; }
+  h1 { margin: 0 0 8px; font-size: 30px; } p { color: #acbeb0; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 25px 0; }
+  button, select { background: #294434; color: #fff3d4; border: 1px solid #54725a; padding: 9px 13px; border-radius: 6px; }
+  input { accent-color: #dbb878; } label { display: flex; align-items: center; gap: 7px; }
+  .viewport { overflow-x: auto; border-radius: 8px; }
+  canvas { background: #24362c; display: block; }
+  .note { font-size: 13px; line-height: 1.6; } output { font-variant-numeric: tabular-nums; min-width: 80px; }
+</style>
+<h1>3Drenderer <span style="color:#dbb878">/ Buddy walking</span></h1>
+<p>Villager actuel et Buddy sans équipement, avec la texture fournie. Même point au sol, même cadence et même nombre de poses.</p>
+<div class="controls">
+  <button id="play">Pause</button>
+  <label>Pose <input id="frame" type="range" min="0" value="0"><output id="counter"></output></label>
+  <label>Vitesse <select id="speed"><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option></select></label>
+  <label>Zoom <select id="zoom"><option value="fit" selected>Vue d’ensemble</option><option value="1">×1 — taille du jeu</option><option value="2">×2</option><option value="4">×4</option><option value="6">×6</option></select></label>
+  <label><input id="mirrors" type="checkbox">8 directions, avec miroirs</label>
+  <label><input id="master" type="checkbox">Rendu source haute définition</label>
+  <label><input id="overlay" type="checkbox">Superposer</label>
+</div>
+<div class="viewport"><canvas id="view"></canvas></div>
+<p class="note">Les repères indiquent l’ancre au sol. Le mode normal affiche les pixels de l’atlas exporté ; le mode haute définition affiche les rendus avant réduction. Les directions est sont des miroirs, comme dans le jeu. Les cycles sont synchronisés en durée, mais les poses des deux modèles peuvent différer.</p>
+<script>
+const data = /*RENDER_DATA*/null;
+const $ = id => document.getElementById(id);
+const labels = {south:'Sud',southwest:'Sud-ouest',west:'Ouest',northwest:'Nord-ouest',north:'Nord',northeast:'Nord-est',east:'Est',southeast:'Sud-est'};
+const canvas = $('view'), ctx = canvas.getContext('2d');
+let playing = true, phase = 0, last = performance.now(), previousDraw = '';
+const load = source => Promise.all((source || []).map(src => new Promise((resolve, reject) => {const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = src;})));
+Promise.all([load(data.frames),load(data.reference),load(data.masters)]).then(([buddy, reference, masters]) => {
+  $('frame').max = data.count - 1;
+  function draw() {
+    const fit = $('zoom').value === 'fit', zoom = fit ? 4 : +$('zoom').value, frame = Math.floor(phase) % data.count;
+    const drawKey = [frame, $('zoom').value, $('mirrors').checked, $('master').checked, $('overlay').checked].join('/');
+    if (drawKey === previousDraw) return;
+    previousDraw = drawKey;
+    const [w,h] = data.canvas, cellW = Math.max(130,w*zoom), cellH = h*zoom+45;
+    const dirs = data.directions.map((name,index) => ({name,index,flip:false}));
+    if ($('mirrors').checked && dirs.length === 5) dirs.push({name:'northeast',index:3,flip:true},{name:'east',index:2,flip:true},{name:'southeast',index:1,flip:true});
+    const overlay = $('overlay').checked, cols = dirs.length, rows = overlay || !reference.length ? 1 : 2;
+    canvas.width = cellW*cols; canvas.height = cellH*rows+28;
+    canvas.style.width = fit ? '100%' : `${canvas.width}px`;
+    canvas.style.maxWidth = fit ? `${canvas.width}px` : 'none';
+    ctx.fillStyle = '#24362c';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingEnabled=false;
+    const renderSprite = (list,d,ox,oy,alpha=1) => {
+      ctx.save();ctx.globalAlpha=alpha;
+      if(d.flip) {ctx.translate(ox+2*data.anchor[0]*zoom,oy);ctx.scale(-1,1);} else ctx.translate(ox,oy);
+      ctx.drawImage(list[d.index*data.count+frame],0,0,w*zoom,h*zoom);ctx.restore();
+    };
+    for (let row=0; row<rows; row++) {
+      const y=row*cellH;
+      ctx.font='13px system-ui';ctx.fillStyle='#e8cc8e';
+      ctx.fillText(overlay?'SUPERPOSITION': row===0&&reference.length?'VILLAGER ACTUEL':'BUDDY',12,y+20);
+      dirs.forEach((d,i) => {
+        const x=i*cellW+(cellW-w*zoom)/2, sy=y+45;
+        ctx.fillStyle='#9bb49f';ctx.fillText(labels[d.name],i*cellW+12,y+40);
+        const ax=x+data.anchor[0]*zoom,ay=sy+data.anchor[1]*zoom;
+        ctx.strokeStyle='#4b6853';ctx.beginPath();ctx.moveTo(i*cellW+8,ay);ctx.lineTo((i+1)*cellW-8,ay);ctx.moveTo(ax,ay-5);ctx.lineTo(ax,ay+5);ctx.stroke();
+        const source=$('master').checked?masters:buddy;
+        if(overlay){if(reference.length)renderSprite(reference,d,x,sy,0.5);renderSprite(source,d,x,sy,0.65);}
+        else renderSprite(row===0&&reference.length?reference:source,d,x,sy);
+      });
+    }
+    $('frame').value=frame;$('counter').value=`${frame+1} / ${data.count}`;
+  }
+  $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Lecture';};
+  $('frame').oninput=()=>{playing=false;$('play').textContent='Lecture';phase=+$('frame').value;draw();};
+  for(const id of ['zoom','mirrors','master','overlay'])$(id).onchange=draw;
+  function tick(now){if(playing)phase=(phase+Math.min(now-last,100)*data.fps*+$('speed').value/1000)%data.count;last=now;draw();requestAnimationFrame(tick);}requestAnimationFrame(tick);
+}).catch(error => { const message = document.createElement('p'); message.textContent = `Impossible de charger l’aperçu : ${error.message}`; document.body.append(message); });
+</script>
+</html>

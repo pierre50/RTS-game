@@ -4,6 +4,7 @@ import type { FogSpriteMemory } from './map'
 import type { AssetAge } from './pixi'
 import type { SerializedVisionGrid } from './vision'
 import type { TargetMemory } from './targetMemory'
+import type { SavedAICommand } from '../ai/AICommander'
 
 export type SaveReference = string | [number, number, string?]
 export type SaveGridPoint = { i: number; j: number }
@@ -12,6 +13,7 @@ export type SaveRallyPoint = SaveGridPoint & { direction: number }
 export type SaveTechnologyState = { type?: string; config?: TechnologyConfig } | null
 
 export type SaveEntityState = {
+  assault?: boolean
   ambientWalkAt?: number
   ambientCheckOriginMs?: number
   action?: string | null
@@ -102,6 +104,7 @@ export type SavedNavalOperationState = {
 }
 
 export type SavedAIState = {
+  command?: SavedAICommand
   phase?: string
   lastAttackWaveAgo?: number | null
   lastAttackWaveAt?: number

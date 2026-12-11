@@ -12,9 +12,11 @@ import {
 import type { RuntimeEntity } from '../../types/entities'
 import type { RuntimeCell } from '../../types/map'
 import type { Animal } from './index'
+import { AttackCooldown } from '../../lib/AttackCooldown'
 
 export class AnimalCombat {
   animal: Animal
+  cooldown = new AttackCooldown()
 
   constructor(animal: Animal) {
     this.animal = animal
@@ -47,7 +49,15 @@ export class AnimalCombat {
   isAttacked(instance: RuntimeEntity): void {
     const animal = this.animal
     if (animal.context.editor) return
-    if (!instance || animal.dest || animal.isDead) return
+    if (!instance || animal.isDead) return
+    if (animal.strategy !== 'attack' && animal.dest) return
+    if (
+      animal.action === ACTION_TYPES.attack &&
+      animal.getActionCondition(animal.dest) &&
+      animal.dest &&
+      instanceContactInstance(animal, animal.dest)
+    )
+      return
     this.getReaction(instance)
   }
 
@@ -112,12 +122,14 @@ export class AnimalCombat {
       context: { menu, player },
     } = animal
     switch (name) {
-      case ACTION_TYPES.attack:
+      case ACTION_TYPES.attack: {
         if (!animal.getActionCondition(animal.dest)) {
           animal.affectNewDest()
           return
         }
         animal.setTextures(SHEET_TYPES.action)
+        const interval = animal.rateOfFire * 1000
+        const delay = this.cooldown.remaining(animal.context.scheduler.elapsedMs, interval)
         animal.startInterval(
           () => {
             if (!animal.getActionCondition(animal.dest)) {
@@ -138,6 +150,7 @@ export class AnimalCombat {
               animal.sendTo(target, ACTION_TYPES.attack, { forceRepath: true })
               return
             }
+            this.cooldown.consume(animal.context.scheduler.elapsedMs, interval)
             animal.sounds &&
               animal.sounds.hit &&
               animal.context.controls.instanceIsAudible(animal) &&
@@ -157,11 +170,13 @@ export class AnimalCombat {
               animal.affectNewDest()
             }
           },
-          animal.rateOfFire * 1000,
-          false,
-          'animal.attack'
+          interval,
+          delay === 0,
+          'animal.attack',
+          delay
         )
         break
+      }
       default:
         animal.stop()
     }

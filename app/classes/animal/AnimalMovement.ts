@@ -71,7 +71,6 @@ export class AnimalMovement {
     const {
       context: { map },
     } = animal
-    animal.stopInterval()
     if (!dest) {
       animal.stop()
       return
@@ -88,6 +87,7 @@ export class AnimalMovement {
     ) {
       return
     }
+    animal.stopInterval()
     if (
       this.isAnimalAtDest(action, dest) &&
       (!map.grid[animal.i][animal.j].solid ||

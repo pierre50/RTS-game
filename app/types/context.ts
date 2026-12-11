@@ -10,7 +10,7 @@ export type SchedulerTaskId = number
 export interface SchedulerLike {
   elapsedMs: number
   timeScale?: number
-  add(callback: () => void, time: number, name?: string): SchedulerTaskId
+  add(callback: () => void, time: number, name?: string, initialDelayMs?: number): SchedulerTaskId
   remove(id: SchedulerTaskId): void
   update(id: SchedulerTaskId, time: number): void
   addOneShot(callback: () => void, time: number, name?: string): SchedulerTaskId

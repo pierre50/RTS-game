@@ -368,10 +368,15 @@ export class Building extends Instance implements BuildingEntity {
     }
   }
 
-  startAttackInterval(callback: () => void, time: number): void {
+  startAttackInterval(callback: () => void, time: number, initialDelay = 0): void {
     this.stopAttackInterval()
-    callback()
-    this.attackIntervalId = this.context.scheduler.add(callback, time * 1000, 'building.attack')
+    this.attackIntervalId = this.context.scheduler.add(
+      callback,
+      time * 1000,
+      'building.attack',
+      initialDelay === 0 ? time * 1000 : initialDelay
+    )
+    if (initialDelay === 0) callback()
   }
 
   stopAttackInterval(): void {

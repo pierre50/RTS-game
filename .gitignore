@@ -10,3 +10,4 @@ tools/
 !tools/
 tools/*
 !tools/generate-rtsmaps.cjs
+!tools/3Drenderer/

@@ -72,6 +72,30 @@ export class AIMilitary {
     const { map } = this.ai.context
     const targetCell = map.grid[target.i]?.[target.j]
 
+    // Strategic coordinates do not grant vision or bypass unit target memory.
+    if (this.ai.commander && target.family === FAMILY_TYPES.building && !this.ai.views?.isVisible(target.i, target.j)) {
+      const cells = getCellsAroundPoint(
+        target.i,
+        target.j,
+        map.grid,
+        4,
+        cell => !cell.solid && !cell.border && cell.category !== 'Water'
+      )
+      for (const soldier of soldiers) {
+        const cell = cells
+          .slice()
+          .sort(
+            (a, b) =>
+              Math.abs(a.i - soldier.i) +
+              Math.abs(a.j - soldier.j) -
+              Math.abs(b.i - soldier.i) -
+              Math.abs(b.j - soldier.j)
+          )[0]
+        if (cell) soldier.sendTo?.(cell)
+      }
+      return
+    }
+
     if (soldiers.length > 1 && targetCell?.solid) {
       const size = target.size || targetCell.has?.size || 1
       const dist = size === 3 ? 2 : 1
@@ -132,6 +156,7 @@ export class AIMilitary {
     const hpRatio = hitPoints / Math.max(1, totalHitPoints)
     const meleeAttack = instance.meleeAttack ?? config.meleeAttack ?? 0
     const pierceAttack = instance.pierceAttack ?? config.pierceAttack ?? 0
+    if (instance.family === FAMILY_TYPES.building && meleeAttack + pierceAttack === 0) return 0
     const range = instance.range ?? config.range ?? 0
     const rateOfFire = instance.rateOfFire ?? config.rateOfFire ?? 1.5
     const speed = instance.speed ?? config.speed ?? 0
@@ -219,7 +244,25 @@ export class AIMilitary {
 
   estimateTargetDefensePower(target: AIEntityLike | null): number {
     if (!target) return 0
-    return this.getCombatPower(target) + this.estimateLocalThreat(target)
+    // The local scan already includes a remembered target. Strategic-only
+    // buildings contribute no hidden combat information.
+    const memories = this.ai.getEnemyMemories({ family: target.family })
+    const counted = memories.some(
+      memory => memory.instance === target && (target.family === FAMILY_TYPES.building || memory.visible)
+    )
+    return (
+      this.estimateLocalThreat(target) +
+      (counted || !this.ai.views?.isVisible(target.i, target.j) ? 0 : this.getCombatPower(target))
+    )
+  }
+
+  getOffensiveMemories(): AIMemoryLike[] {
+    const observed = [
+      ...this.ai.getEnemyMemories({ family: FAMILY_TYPES.unit, freshWithin: 45000 }),
+      ...this.ai.getEnemyMemories({ family: FAMILY_TYPES.building }),
+    ]
+    const labels = new Set(observed.map(memory => memory.label || memory.instance?.label))
+    return [...observed, ...(this.ai.commander?.knownBuildings() || []).filter(memory => !labels.has(memory.label))]
   }
 
   scoreEnemyTarget(
@@ -243,10 +286,7 @@ export class AIMilitary {
   getBestEnemyTarget(units: AIEntityLike[] = [], landOnly = false): AIEntityLike | null {
     const armyCenter = this.getArmyCenter(units)
     const home = this.ai.getHomeAnchor()
-    const candidates = [
-      ...this.ai.getEnemyMemories({ family: FAMILY_TYPES.unit, freshWithin: 45000 }),
-      ...this.ai.getEnemyMemories({ family: FAMILY_TYPES.building }),
-    ].filter(
+    const candidates = this.getOffensiveMemories().filter(
       (memory: AIMemoryLike) =>
         (memory.instance?.hitPoints || 0) > 0 &&
         (memory.visible || memory.family === FAMILY_TYPES.building) &&
@@ -369,8 +409,8 @@ export class AIMilitary {
   getLandingTarget(): AIEntityLike | null {
     const home = this.ai.getHomeAnchor()
     if (!home || !this.strategy.areLandConnected) return null
-    const candidates = this.ai
-      .getEnemyMemories({ family: FAMILY_TYPES.building })
+    const candidates = this.getOffensiveMemories()
+      .filter(memory => memory.family === FAMILY_TYPES.building)
       .filter(
         (memory: AIMemoryLike) =>
           memory.instance &&
@@ -492,9 +532,7 @@ export class AIMilitary {
     const now = this.ai.getNow()
     const transport = operation.transportLabel ? this.getUnitByLabel(operation.transportLabel) : null
     const target = operation.targetLabel
-      ? this.ai
-          .getEnemyMemories({ freshWithin: Infinity })
-          .find((memory: AIMemoryLike) => memory.label === operation.targetLabel)?.instance
+      ? this.getOffensiveMemories().find((memory: AIMemoryLike) => memory.label === operation.targetLabel)?.instance
       : this.getLandingTarget()
 
     if (!transport) {
@@ -603,7 +641,7 @@ export class AIMilitary {
       for (const unit of cargo) {
         if (unit && !unit.loadedInTransport && !unit.isDead && !unit.isDestroyed) {
           unit.assault = true
-          unit.sendTo?.(target, ACTION_TYPES.attack)
+          this.sendToAttack([unit], target)
         }
       }
       if (unloaded) {
@@ -691,6 +729,7 @@ export class AIMilitary {
     howManySoldiersBeforeAttack,
     debug = false,
   }: AIMilitaryActionOptions): number {
+    if (this.ai.commander) return this.ai.commander.commandMilitary()
     const { ai } = this
     const { difficultyConfig } = this.strategy
     let actions = 0

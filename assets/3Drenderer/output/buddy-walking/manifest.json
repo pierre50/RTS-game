@@ -1,0 +1,857 @@
+{
+  "start_seconds": 0,
+  "end_seconds": 1,
+  "hidden_equipment_count": 261,
+  "selected_equipment": [],
+  "inputs": {
+    "model": {
+      "path": "/Users/pierrenicolas/dev/rts-game/assets/3Drenderer/buddy-equipped.glb",
+      "sha256": "42489ef685944e576e77bee9cac0927847cf4332c51bfdbe749d78bb132c28c6"
+    },
+    "texture": {
+      "path": "/Users/pierrenicolas/dev/rts-game/assets/3Drenderer/villager.png",
+      "sha256": "0a5f47e77001b57df4f66bdbd292dd17201bb761daabf48d84eb082bb0567452"
+    }
+  },
+  "checks": {
+    "frame_count": 75,
+    "frames_per_direction": 15,
+    "nonempty_and_unclipped": true,
+    "transparent_background": true,
+    "unique_frames_per_direction": [
+      15,
+      15,
+      15,
+      15,
+      15
+    ]
+  },
+  "render": {
+    "blender_version": "5.2.3 LTS",
+    "engine": "CYCLES CPU",
+    "animation_bindings": 64,
+    "body_meshes": [
+      "Tête Buddy 2",
+      "Main droite 0",
+      "Main gauche 0",
+      "Buddy 3 peau"
+    ],
+    "visible_meshes": [
+      "Tête Buddy 2",
+      "Main droite 0",
+      "Main gauche 0",
+      "Buddy 3 peau"
+    ],
+    "source_ground_z": 2.1920225620269775,
+    "source_height": 3.930732011795044,
+    "source_heading_correction_degrees": -57.89189690495199,
+    "camera_elevation_degrees": 30,
+    "camera_ortho_scale": 1.630165457725525,
+    "frames": [
+      {
+        "index": 0,
+        "direction": "south",
+        "phase": 0.0,
+        "source_frame": 0.0,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 1,
+        "direction": "south",
+        "phase": 0.06666666666666667,
+        "source_frame": 1.6,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 2,
+        "direction": "south",
+        "phase": 0.13333333333333333,
+        "source_frame": 3.2,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 3,
+        "direction": "south",
+        "phase": 0.2,
+        "source_frame": 4.800000000000001,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 4,
+        "direction": "south",
+        "phase": 0.26666666666666666,
+        "source_frame": 6.4,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 5,
+        "direction": "south",
+        "phase": 0.3333333333333333,
+        "source_frame": 8.0,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 6,
+        "direction": "south",
+        "phase": 0.4,
+        "source_frame": 9.600000000000001,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 7,
+        "direction": "south",
+        "phase": 0.4666666666666667,
+        "source_frame": 11.2,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 8,
+        "direction": "south",
+        "phase": 0.5333333333333333,
+        "source_frame": 12.8,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 9,
+        "direction": "south",
+        "phase": 0.6,
+        "source_frame": 14.399999999999999,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 10,
+        "direction": "south",
+        "phase": 0.6666666666666666,
+        "source_frame": 16.0,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 11,
+        "direction": "south",
+        "phase": 0.7333333333333333,
+        "source_frame": 17.599999999999998,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 12,
+        "direction": "south",
+        "phase": 0.8,
+        "source_frame": 19.200000000000003,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 13,
+        "direction": "south",
+        "phase": 0.8666666666666667,
+        "source_frame": 20.8,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 14,
+        "direction": "south",
+        "phase": 0.9333333333333333,
+        "source_frame": 22.4,
+        "pivot": [
+          32.0,
+          47.999977111816406
+        ]
+      },
+      {
+        "index": 15,
+        "direction": "southwest",
+        "phase": 0.0,
+        "source_frame": 0.0,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 16,
+        "direction": "southwest",
+        "phase": 0.06666666666666667,
+        "source_frame": 1.6,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 17,
+        "direction": "southwest",
+        "phase": 0.13333333333333333,
+        "source_frame": 3.2,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 18,
+        "direction": "southwest",
+        "phase": 0.2,
+        "source_frame": 4.800000000000001,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 19,
+        "direction": "southwest",
+        "phase": 0.26666666666666666,
+        "source_frame": 6.4,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 20,
+        "direction": "southwest",
+        "phase": 0.3333333333333333,
+        "source_frame": 8.0,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 21,
+        "direction": "southwest",
+        "phase": 0.4,
+        "source_frame": 9.600000000000001,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 22,
+        "direction": "southwest",
+        "phase": 0.4666666666666667,
+        "source_frame": 11.2,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 23,
+        "direction": "southwest",
+        "phase": 0.5333333333333333,
+        "source_frame": 12.8,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 24,
+        "direction": "southwest",
+        "phase": 0.6,
+        "source_frame": 14.399999999999999,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 25,
+        "direction": "southwest",
+        "phase": 0.6666666666666666,
+        "source_frame": 16.0,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 26,
+        "direction": "southwest",
+        "phase": 0.7333333333333333,
+        "source_frame": 17.599999999999998,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 27,
+        "direction": "southwest",
+        "phase": 0.8,
+        "source_frame": 19.200000000000003,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 28,
+        "direction": "southwest",
+        "phase": 0.8666666666666667,
+        "source_frame": 20.8,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 29,
+        "direction": "southwest",
+        "phase": 0.9333333333333333,
+        "source_frame": 22.4,
+        "pivot": [
+          31.99998664855957,
+          48.00001239776611
+        ]
+      },
+      {
+        "index": 30,
+        "direction": "west",
+        "phase": 0.0,
+        "source_frame": 0.0,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 31,
+        "direction": "west",
+        "phase": 0.06666666666666667,
+        "source_frame": 1.6,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 32,
+        "direction": "west",
+        "phase": 0.13333333333333333,
+        "source_frame": 3.2,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 33,
+        "direction": "west",
+        "phase": 0.2,
+        "source_frame": 4.800000000000001,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 34,
+        "direction": "west",
+        "phase": 0.26666666666666666,
+        "source_frame": 6.4,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 35,
+        "direction": "west",
+        "phase": 0.3333333333333333,
+        "source_frame": 8.0,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 36,
+        "direction": "west",
+        "phase": 0.4,
+        "source_frame": 9.600000000000001,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 37,
+        "direction": "west",
+        "phase": 0.4666666666666667,
+        "source_frame": 11.2,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 38,
+        "direction": "west",
+        "phase": 0.5333333333333333,
+        "source_frame": 12.8,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 39,
+        "direction": "west",
+        "phase": 0.6,
+        "source_frame": 14.399999999999999,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 40,
+        "direction": "west",
+        "phase": 0.6666666666666666,
+        "source_frame": 16.0,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 41,
+        "direction": "west",
+        "phase": 0.7333333333333333,
+        "source_frame": 17.599999999999998,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 42,
+        "direction": "west",
+        "phase": 0.8,
+        "source_frame": 19.200000000000003,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 43,
+        "direction": "west",
+        "phase": 0.8666666666666667,
+        "source_frame": 20.8,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 44,
+        "direction": "west",
+        "phase": 0.9333333333333333,
+        "source_frame": 22.4,
+        "pivot": [
+          32.000003814697266,
+          48.00001525878906
+        ]
+      },
+      {
+        "index": 45,
+        "direction": "northwest",
+        "phase": 0.0,
+        "source_frame": 0.0,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 46,
+        "direction": "northwest",
+        "phase": 0.06666666666666667,
+        "source_frame": 1.6,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 47,
+        "direction": "northwest",
+        "phase": 0.13333333333333333,
+        "source_frame": 3.2,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 48,
+        "direction": "northwest",
+        "phase": 0.2,
+        "source_frame": 4.800000000000001,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 49,
+        "direction": "northwest",
+        "phase": 0.26666666666666666,
+        "source_frame": 6.4,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 50,
+        "direction": "northwest",
+        "phase": 0.3333333333333333,
+        "source_frame": 8.0,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 51,
+        "direction": "northwest",
+        "phase": 0.4,
+        "source_frame": 9.600000000000001,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 52,
+        "direction": "northwest",
+        "phase": 0.4666666666666667,
+        "source_frame": 11.2,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 53,
+        "direction": "northwest",
+        "phase": 0.5333333333333333,
+        "source_frame": 12.8,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 54,
+        "direction": "northwest",
+        "phase": 0.6,
+        "source_frame": 14.399999999999999,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 55,
+        "direction": "northwest",
+        "phase": 0.6666666666666666,
+        "source_frame": 16.0,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 56,
+        "direction": "northwest",
+        "phase": 0.7333333333333333,
+        "source_frame": 17.599999999999998,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 57,
+        "direction": "northwest",
+        "phase": 0.8,
+        "source_frame": 19.200000000000003,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 58,
+        "direction": "northwest",
+        "phase": 0.8666666666666667,
+        "source_frame": 20.8,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 59,
+        "direction": "northwest",
+        "phase": 0.9333333333333333,
+        "source_frame": 22.4,
+        "pivot": [
+          32.0,
+          47.99997520446777
+        ]
+      },
+      {
+        "index": 60,
+        "direction": "north",
+        "phase": 0.0,
+        "source_frame": 0.0,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 61,
+        "direction": "north",
+        "phase": 0.06666666666666667,
+        "source_frame": 1.6,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 62,
+        "direction": "north",
+        "phase": 0.13333333333333333,
+        "source_frame": 3.2,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 63,
+        "direction": "north",
+        "phase": 0.2,
+        "source_frame": 4.800000000000001,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 64,
+        "direction": "north",
+        "phase": 0.26666666666666666,
+        "source_frame": 6.4,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 65,
+        "direction": "north",
+        "phase": 0.3333333333333333,
+        "source_frame": 8.0,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 66,
+        "direction": "north",
+        "phase": 0.4,
+        "source_frame": 9.600000000000001,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 67,
+        "direction": "north",
+        "phase": 0.4666666666666667,
+        "source_frame": 11.2,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 68,
+        "direction": "north",
+        "phase": 0.5333333333333333,
+        "source_frame": 12.8,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 69,
+        "direction": "north",
+        "phase": 0.6,
+        "source_frame": 14.399999999999999,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 70,
+        "direction": "north",
+        "phase": 0.6666666666666666,
+        "source_frame": 16.0,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 71,
+        "direction": "north",
+        "phase": 0.7333333333333333,
+        "source_frame": 17.599999999999998,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 72,
+        "direction": "north",
+        "phase": 0.8,
+        "source_frame": 19.200000000000003,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 73,
+        "direction": "north",
+        "phase": 0.8666666666666667,
+        "source_frame": 20.8,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      },
+      {
+        "index": 74,
+        "direction": "north",
+        "phase": 0.9333333333333333,
+        "source_frame": 22.4,
+        "pivot": [
+          31.999982833862305,
+          48.00004291534424
+        ]
+      }
+    ]
+  },
+  "profile": {
+    "name": "villager-walking",
+    "reference": "/Users/pierrenicolas/dev/rts-game/public/assets/graphics/units/villager/default/walking/texture.json",
+    "directions": [
+      "south",
+      "southwest",
+      "west",
+      "northwest",
+      "north"
+    ],
+    "yaw_degrees": [
+      0,
+      45,
+      90,
+      135,
+      180
+    ],
+    "frames_per_direction": 15,
+    "animation_speed": 0.3,
+    "canvas": [
+      64,
+      64
+    ],
+    "ground_anchor": [
+      32,
+      48
+    ],
+    "body_height_pixels": 34,
+    "elevation_degrees": 30,
+    "supersampling": 4,
+    "samples": 32,
+    "phase_offset": 0,
+    "lighting": {
+      "ambient": 0.8,
+      "key_energy": 2.0,
+      "fill_energy": 0.6
+    },
+    "rig": {
+      "orientation_node": "Cube.001",
+      "forward_axis": [
+        1,
+        0,
+        0
+      ],
+      "motion_root": "RootNode",
+      "body_materials": [
+        "Buddy bronze soldier"
+      ],
+      "equipment_prefix": "Equipment_",
+      "equipment_groups": {}
+    },
+    "animation": "Walk Empty",
+    "texture": "/Users/pierrenicolas/dev/rts-game/assets/3Drenderer/villager.png"
+  }
+}

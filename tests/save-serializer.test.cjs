@@ -77,6 +77,34 @@ function makeContext(mapOverrides = {}) {
 
 const { serializeGame } = loadSaveSerializer()
 
+test('AI command state and assault membership pass through the save and restore boundary', () => {
+  const context = makeContext()
+  const command = { savedAt: 123, state: { reason: 'Defending', operation: { target: 'enemy-base' } } }
+  Object.assign(context.players[0], { type: 'AI', commander: { snapshot: () => command } })
+  context.players[0].units.push({ type: 'Clubman', label: 'soldier', i: 1, j: 1, assault: true })
+  const saved = serializeGame(context)
+  assert.deepEqual(saved.players[0].aiState.command, command)
+  assert.equal(saved.players[0].units[0].assault, true)
+  let restored
+  loadRestoreAIState()(
+    {
+      type: 'AI',
+      getNow: () => 123,
+      enemyUnitMemory: new Map(),
+      enemyBuildingMemory: new Map(),
+      threatenedTargets: new Map(),
+      commander: {
+        restore: value => {
+          restored = value
+        },
+      },
+    },
+    saved.players[0],
+    {}
+  )
+  assert.deepEqual(restored, command)
+})
+
 test('unit saves retain independent observations instead of hidden live target coordinates', () => {
   const context = makeContext()
   const memory = {
@@ -133,8 +161,13 @@ test('animal timer validation accepts older saves and rejects invalid deadlines'
   })
   const animal = { type: 'Gazelle', i: 1, j: 1 }
   const save = {
-    world: { seed: 1, size: 2, mapType: 'plain' }, camera: { x: 0, y: 0 }, resources: [], animals: [animal],
-    players: [{ type: 'Human', isPlayed: true, views: Array.from({ length: 3 }, () => Array.from({ length: 3 }, () => ({}))) }],
+    world: { seed: 1, size: 2, mapType: 'plain' },
+    camera: { x: 0, y: 0 },
+    resources: [],
+    animals: [animal],
+    players: [
+      { type: 'Human', isPlayed: true, views: Array.from({ length: 3 }, () => Array.from({ length: 3 }, () => ({}))) },
+    ],
   }
   assert.doesNotThrow(() => validateSaveData(save))
   for (const key of ['ambientWalkAt', 'ambientCheckOriginMs']) {

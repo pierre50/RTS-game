@@ -37,6 +37,20 @@ test('new repeating tasks do not catch up time before their creation', () => {
   assert.equal(calls, 3)
 })
 
+test('a repeating timer can resume with a partial delay before its normal cadence', () => {
+  const { instance: s } = scheduler()
+  const calls = []
+  s.add(() => calls.push(s.elapsedMs), 1000, 'resumed', 250)
+  s._tick(249)
+  assert.deepEqual(calls, [])
+  s._tick(1)
+  assert.deepEqual(calls, [250])
+  s._tick(999)
+  assert.deepEqual(calls, [250])
+  s._tick(1)
+  assert.deepEqual(calls, [250, 1250])
+})
+
 test('pause, cancellation and self-replacement preserve pending delays', () => {
   const { instance: s, pause } = scheduler()
   const calls = []

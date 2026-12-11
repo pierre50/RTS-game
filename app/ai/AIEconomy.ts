@@ -137,7 +137,7 @@ export class AIEconomy {
     const woodBoost = (ai.wood < 50 ? 15 : 0) + (demandWood > 0 ? 10 : 0)
     const foodBoost = (ai.food < 50 ? 15 : 0) + (demandFood > 0 ? 10 : 0)
     const shouldProspectGold = ai.foundedGolds.size > 0 || demandGold > 0
-    const shouldProspectStone = ai.foundedStones.size > 0 || demandStone > 0
+    const shouldProspectStone = demandStone > 0
 
     const weights = {
       food: base.food + foodBoost,
@@ -160,7 +160,10 @@ export class AIEconomy {
     // Floor-allocate non-food resources first; food absorbs the remainder so every villager has a slot
     const woodTarget = Math.floor((weights.wood / totalWeight) * villagersCount)
     const goldTarget = Math.floor((weights.gold / totalWeight) * villagersCount)
-    const stoneTarget = Math.floor((weights.stone / totalWeight) * villagersCount)
+    const stoneTarget = Math.min(
+      Math.max(0, villagersCount - woodTarget - goldTarget - 1),
+      Math.max(demandStone > 0 ? 1 : 0, Math.floor((weights.stone / totalWeight) * villagersCount))
+    )
     const foodTarget = villagersCount - woodTarget - goldTarget - stoneTarget
 
     return {
@@ -198,7 +201,7 @@ export class AIEconomy {
     const { ai } = this
     ai.scout =
       ai.units.find((u: AIEntityLike) => u.type === UNIT_TYPES.scout && !u.isDead && (u.hitPoints || 0) > 0) || null
-    if (ai.scout && ai.scout.inactif && this.hasUnexploredCells()) ai.scout.explore?.()
+    if (ai.scout && !ai.commander && ai.scout.inactif && this.hasUnexploredCells()) ai.scout.explore?.()
   }
 
   // How many villagers should explore based on the gap between known resource nodes and actual need.
@@ -799,6 +802,7 @@ export class AIEconomy {
     towncenters,
     debug = false,
   }: AIVillagerActionOptions): number {
+    villagers = villagers.filter(unit => !this.ai.commander?.isAssigned(unit))
     const workerSnapshot = this.getWorkerSnapshot(villagers)
     const targets = this.getResourceTargets(villagers.length)
     const emptyFarms = farms.filter(({ isUsedBy }) => !isUsedBy)
@@ -819,6 +823,21 @@ export class AIEconomy {
     const availableVillagers = workerSnapshot.inactifVillagers
       .filter((v: AIEntityLike) => !buildingVillagers.has(v))
       .sort((a: AIEntityLike, b: AIEntityLike) => (b.hitPoints || 0) - (a.hitPoints || 0))
+
+    // Release excess gatherers before allocating food, so they can change jobs
+    // in the same step instead of being sent straight back to wood.
+    for (const [workers, quota] of [
+      [workerSnapshot.villagersOnWood, targets.maxVillagersOnWood],
+      [workerSnapshot.villagersOnGold, targets.maxVillagersOnGold],
+      [workerSnapshot.villagersOnStone, targets.maxVillagersOnStone],
+    ] as [AIEntityLike[], number][]) {
+      for (const worker of workers.splice(quota)) {
+        if (buildingVillagers.has(worker)) continue
+        worker.stop?.()
+        worker.work = null
+        if (!availableVillagers.includes(worker)) availableVillagers.push(worker)
+      }
+    }
 
     actions += this.assignFoodSources(availableVillagers, workerSnapshot, targets, emptyFarms)
 

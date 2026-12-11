@@ -190,6 +190,7 @@ export interface UnitEntity extends RuntimeEntityBase {
 
   // Delegate methods called across the 5 composition classes
   unitCombat?: { handleAttackAction: () => void }
+  runaway?: (attacker: RuntimeEntity) => void
   stop?: () => void
   setDest?: (dest: RuntimeEntity | RuntimeCell | null) => void
   setPath?: (path: RuntimeCell[]) => void
@@ -227,7 +228,13 @@ export interface UnitEntity extends RuntimeEntityBase {
   moveToPath?: () => void
   getAction?: (name: string) => void
   getActionCondition?: (target: object | null | undefined, action?: string, extra?: UnitCreationExtra) => boolean
-  startInterval?: (callback: () => void, time: number, immediate?: boolean, name?: string) => void
+  startInterval?: (
+    callback: () => void,
+    time: number,
+    immediate?: boolean,
+    name?: string,
+    initialDelay?: number
+  ) => void
   stopInterval?: () => void
   handleChangeDest?: () => void
   queueOrder?: (orderOrDest: (() => void) | RuntimeEntity | RuntimeCell, action?: string | null) => boolean

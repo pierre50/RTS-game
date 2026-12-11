@@ -8,10 +8,7 @@ function loadAIPlayer(libOverrides = {}) {
   const filename = path.join(__dirname, '../app/classes/players/AIPlayer.ts')
   const { code } = babel.transformSync(fs.readFileSync(filename, 'utf8'), {
     filename,
-    presets: [
-      ['@babel/preset-env', { targets: { node: 'current' }, modules: 'commonjs' }],
-      '@babel/preset-typescript',
-    ],
+    presets: [['@babel/preset-env', { targets: { node: 'current' }, modules: 'commonjs' }], '@babel/preset-typescript'],
   })
   const mocks = {
     './Player': { Player: class {} },
@@ -26,6 +23,7 @@ function loadAIPlayer(libOverrides = {}) {
     },
     '../../ai/AIStrategy': { AIStrategy: class {} },
     '../../ai/AIEconomy': { AIEconomy: class {} },
+    '../../ai/AICommander': { AICommander: class {} },
     '../../ai/unitGroups': {},
   }
   const module = { exports: {} }

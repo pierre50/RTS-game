@@ -50,6 +50,7 @@ export type PlayerUnitCreationOptions = Omit<Partial<UnitEntity>, keyof UnitRest
   UnitRestoreReferences & { i: number; j: number; type: string; owner?: PlayerLike; skipCreationSound?: boolean }
 
 export interface PlayerLike {
+  getGatheringMultiplier?(): number
   label: string
   i: number
   j: number

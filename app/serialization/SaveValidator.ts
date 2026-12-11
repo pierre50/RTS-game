@@ -125,9 +125,78 @@ function validateTargetMemory(value: unknown, size: number, label: string): void
   validateOptionalFiniteNumber(value.hitPoints, `${label}.hitPoints`)
 }
 
-function validateAIState(aiState: unknown, playerIndex: number): void {
+function validateAICommand(command: unknown, size: number): void {
+  if (command == null) return
+  if (!isObject(command) || !isFiniteNumber(command.savedAt) || !isObject(command.state))
+    fail('Invalid AI command state.')
+  const state = command.state
+  if (
+    typeof state.initialized !== 'boolean' ||
+    typeof state.reason !== 'string' ||
+    !['calm', 'local', 'reinforce', 'emergency'].includes(String(state.level)) ||
+    !['raider', 'balanced', 'ranged'].includes(String(state.style)) ||
+    !['infantry', 'archers', 'cavalry'].includes(String(state.preferredUnit))
+  )
+    fail('Invalid AI command mode.')
+  for (const key of ['defenseUntil', 'nextAdaptAt', 'searchAt']) {
+    if (!isFiniteNumber(state[key])) fail(`Invalid AI command ${key}.`)
+  }
+  for (const key of ['intel', 'assignments', 'failures']) validateArray(state[key], `AI command ${key}`)
+  for (const entry of state.intel as unknown[]) {
+    validateEntityPosition(entry, size, 'AI building intel')
+    if (
+      typeof entry.label !== 'string' ||
+      typeof entry.type !== 'string' ||
+      typeof entry.owner !== 'string' ||
+      !isFiniteNumber(entry.availableAt)
+    )
+      fail('Invalid AI building intel.')
+  }
+  for (const entry of state.assignments as unknown[]) {
+    if (!isObject(entry) || typeof entry.unit !== 'string' || !isFiniteNumber(entry.until)) fail('Invalid AI defender.')
+    validateEntityPosition(entry.home, size, 'AI defender home')
+    if (
+      entry.task != null &&
+      (!isObject(entry.task) ||
+        typeof entry.task.target !== 'string' ||
+        (entry.task.action != null && typeof entry.task.action !== 'string') ||
+        (entry.task.work != null && typeof entry.task.work !== 'string'))
+    )
+      fail('Invalid AI worker task.')
+  }
+  for (const entry of state.failures as unknown[]) {
+    if (!isObject(entry) || typeof entry.target !== 'string' || !isFiniteNumber(entry.until))
+      fail('Invalid AI failed objective.')
+  }
+  if (state.lastEnemyPosition != null) validateEntityPosition(state.lastEnemyPosition, size, 'AI last enemy position')
+  const op = state.operation
+  if (op != null) {
+    if (
+      !isObject(op) ||
+      typeof op.target !== 'string' ||
+      typeof op.raid !== 'boolean' ||
+      !['gathering', 'marching', 'fighting', 'retreating'].includes(String(op.stage))
+    )
+      fail('Invalid AI operation.')
+    validateArray(op.units, 'AI operation units')
+    if (op.units.some(unit => typeof unit !== 'string')) fail('Invalid AI operation unit label.')
+    validateEntityPosition(op.rally, size, 'AI rally')
+    for (const key of ['startedAt', 'progressAt', 'distance', 'initialSize']) {
+      if (!isFiniteNumber(op[key])) fail(`Invalid AI operation ${key}.`)
+    }
+    for (const key of ['targetHP', 'travelBudgetMs', 'reinforceAt'])
+      validateOptionalFiniteNumber(op[key], `AI operation ${key}`)
+    if (op.lastCenter != null) {
+      if (!isObject(op.lastCenter) || !isFiniteNumber(op.lastCenter.i) || !isFiniteNumber(op.lastCenter.j))
+        fail('Invalid AI army center.')
+    }
+  }
+}
+
+function validateAIState(aiState: unknown, playerIndex: number, size: number): void {
   if (aiState == null) return
   if (!isObject(aiState)) fail(`Invalid save file: player ${playerIndex} AI state is invalid.`)
+  validateAICommand(aiState.command, size)
 
   if (
     aiState.phase != null &&
@@ -203,7 +272,7 @@ function validatePlayers(players: unknown, size: number, config: LoadedGameConfi
       fail(`Invalid save file: player ${index} has an invalid isPlayed flag.`)
     }
     if (player.isPlayed) playedPlayers++
-    if (player.type === PLAYER_TYPES.ai) validateAIState(player.aiState, index)
+    if (player.type === PLAYER_TYPES.ai) validateAIState(player.aiState, index, size)
 
     const buildings = player.buildings ?? []
     const units = player.units ?? []
