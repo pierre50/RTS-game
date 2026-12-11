@@ -6,6 +6,8 @@ import { getWallIcon, type WallOwner } from '../lib/buildings/walls'
 import { getTowerType, type TowerOwner } from '../lib/buildings/towers'
 import { syncHitPointsInfo } from './BaseEntityInterface'
 import { playUiSound } from '../lib/uiSound'
+import { canDeleteEntity, deletePlayerSelection } from '../lib/selectionActions'
+import { createHudButton } from './hudButton'
 import type Menu from '../classes/Menu'
 import type { BuildingEntity, PlaceableBuildingConfig, RuntimeEntity } from '../types/entities'
 import type { PlayerLike } from '../types/player'
@@ -175,8 +177,7 @@ export class BottombarManager {
     return box
   }
 
-  renderBackButton(selection: RuntimeEntity, element: HTMLElement, parent?: MenuButtonSpec[]): void {
-    const { player } = this.menu.context
+  renderBackButton(selection: RuntimeEntity, element: HTMLElement, parent: MenuButtonSpec[]): void {
     const back = this.createMenuBox('interfaceBackBtn')
     back.appendChild(this.createMenuIcon(getIconPath('010_50721')))
     this.menu.menuTooltip.bind(back, () => ({
@@ -184,20 +185,12 @@ export class BottombarManager {
       description: t('backMenuDescription'),
     }))
 
-    if (parent) {
-      this.makePressable(back, () => {
-        this.playUiClick()
-        element.textContent = ''
-        this.clearMenuSelection()
-        this.renderMenuLevel(selection, element, parent)
-      })
-    } else {
-      this.makePressable(back, () => {
-        this.playUiClick()
-        this.clearMenuSelection()
-        player.unselectAll()
-      })
-    }
+    this.makePressable(back, () => {
+      this.playUiClick()
+      element.textContent = ''
+      this.clearMenuSelection()
+      this.renderMenuLevel(selection, element, parent)
+    })
 
     element.appendChild(back)
   }
@@ -237,7 +230,7 @@ export class BottombarManager {
         }
       })
 
-    if (parent || selection.selected) {
+    if (parent) {
       this.renderBackButton(selection, element, parent)
     }
   }
@@ -316,6 +309,8 @@ export class BottombarManager {
     menu.menuTooltip.hide()
     menu.bottombarMenu.textContent = ''
     menu.selection = selection
+    menu.bottombar.hidden = !selection
+    this.renderSelectionActions(selection)
     if (controls.mouseBuilding) {
       controls.removeMouseBuilding()
     }
@@ -323,6 +318,35 @@ export class BottombarManager {
       this.generateInfo(selection)
       this.renderMenuLevel(selection, menu.bottombarMenu, this.getSelectionMenuItems(selection))
     }
+  }
+
+  renderSelectionActions(selection: RuntimeEntity | null): void {
+    const { menu } = this
+    const { player, controls } = menu.context
+    menu.selectionActions.replaceChildren()
+    if (!selection) return
+
+    const isBlocked = () =>
+      menu.context.paused || menu.context.victory || menu.context.defeat || menu.context.devConsoleOpen
+    if (canDeleteEntity(selection, player)) {
+      const remove = createHudButton('trash', t('deleteSelection'), () => {
+        if (isBlocked() || menu.selection !== selection || !canDeleteEntity(selection, player)) return
+        this.clearMenuSelection()
+        controls.rallyPointController?.cancel()
+        deletePlayerSelection(player)
+      })
+      remove.classList.add('selection-delete')
+      menu.selectionActions.appendChild(remove)
+    }
+
+    const deselect = createHudButton('close', t('deselectSelection'), () => {
+      if (isBlocked()) return
+      this.clearMenuSelection()
+      controls.rallyPointController?.cancel()
+      player.unselectAll()
+    })
+    deselect.classList.add('selection-deselect')
+    menu.selectionActions.appendChild(deselect)
   }
 
   getMessage(cost: ResourceAmount): string {

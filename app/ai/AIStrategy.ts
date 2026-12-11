@@ -95,10 +95,15 @@ export class AIStrategy {
     this.maxVillagerPerAge = MAX_VILLAGER_PER_AGE
     this.villageTargetPercentageByAge = VILLAGE_TARGET_PERCENTAGE_BY_AGE
     this.maxBuildingByAge = MAX_BUILDING_BY_AGE
-    this.maxInfantryByAge = MAX_INFANTRY_BY_AGE
-    this.maxArcherByAge = MAX_ARCHER_BY_AGE
-    this.maxCavalryByAge = MAX_CAVALRY_BY_AGE
-    this.maxHopliteByAge = MAX_HOPLITE_BY_AGE
+    // Compute the difficulty caps once; production keeps using the existing age tables.
+    const scaleArmyCaps = (caps: AgeMap<number>): AgeMap<number> =>
+      Object.fromEntries(
+        Object.entries(caps).map(([age, cap]) => [age, Math.floor(cap * this.difficultyConfig.armyCapMultiplier)])
+      ) as AgeMap<number>
+    this.maxInfantryByAge = scaleArmyCaps(MAX_INFANTRY_BY_AGE)
+    this.maxArcherByAge = scaleArmyCaps(MAX_ARCHER_BY_AGE)
+    this.maxCavalryByAge = scaleArmyCaps(MAX_CAVALRY_BY_AGE)
+    this.maxHopliteByAge = scaleArmyCaps(MAX_HOPLITE_BY_AGE)
     this.techPriorityByBuilding = TECH_PRIORITY_BY_BUILDING
     this.military = new AIMilitary(ai, this)
   }

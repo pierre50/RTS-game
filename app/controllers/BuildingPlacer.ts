@@ -108,8 +108,9 @@ export class BuildingPlacer {
   setMouseBuilding(building: PlaceableBuildingConfig): void {
     const { controls } = this
     const {
-      context: { player },
+      context: { app, menu, player },
     } = controls
+    this.removeMouseBuilding()
     controls.mouseBuilding = new Container() as MouseBuilding
     const texture =
       building.type === BUILDING_TYPES.smallWall
@@ -122,12 +123,16 @@ export class BuildingPlacer {
     Object.keys(building).forEach(prop => {
       ;(controls.mouseBuilding as MouseBuilding)[prop] = building[prop]
     })
+    controls.mouse.x = app.screen.width / 2
+    controls.mouse.y = app.screen.height / 2
     const pointer = controls.screenToLocal(controls.mouse.x, controls.mouse.y)
     controls.mouseBuilding.x = pointer.x
     controls.mouseBuilding.y = pointer.y
     controls.mouseBuilding.label = LABEL_TYPES.mouseBuilding
     changeSpriteColor(sprite as RecolorableSprite, player.color ?? '')
     controls.addChild(controls.mouseBuilding)
+    menu.setBuildingPlacement?.(true)
+    this.handleMouseMove()
   }
 
   removeMouseBuilding(): void {
@@ -137,6 +142,7 @@ export class BuildingPlacer {
     controls.removeChild(controls.mouseBuilding)
     controls.mouseBuilding.destroy()
     controls.mouseBuilding = null
+    controls.context.menu.setBuildingPlacement?.(false)
   }
 
   cancelWallDraft(): boolean {

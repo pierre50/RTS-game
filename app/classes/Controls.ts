@@ -5,6 +5,7 @@ import { BuildingPlacer } from '../controllers/BuildingPlacer'
 import { SelectionManager } from '../controllers/SelectionManager'
 import { RallyPointController } from '../controllers/RallyPointController'
 import { getCameraZoom } from '../lib/settings'
+import { deletePlayerSelection } from '../lib/selectionActions'
 import { IS_MOBILE, TOUCH_DRAG_THRESHOLD } from '../constants'
 import type {
   AudibleInstanceLike,
@@ -238,15 +239,10 @@ export default class Controls extends Container implements ControlsLike {
     }
 
     if (evt.key === 'Delete' || evt.keyCode === 8) {
-      const {
-        context: { player },
-      } = this
-      for (const unit of [...player.selectedUnits]) {
-        unit.die?.()
-      }
-      if (player.selectedBuilding) {
-        player.selectedBuilding.die?.()
-      }
+      evt.preventDefault()
+      this.removeMouseBuilding()
+      this.rallyPointController.cancel()
+      deletePlayerSelection(this.context.player)
       return
     }
 

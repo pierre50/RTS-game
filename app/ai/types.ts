@@ -138,6 +138,7 @@ type AITechConfig = {
 export type AIDifficultyConfig = {
   stepDelayBase: number
   popCapMultiplier: number
+  armyCapMultiplier: number
   attackThreshold: number
   defenderRatio: number
   econToMilVillagers: number

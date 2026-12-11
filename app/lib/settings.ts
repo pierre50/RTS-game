@@ -14,11 +14,9 @@ export const SPEED_PRESETS = [
   { key: 'speedFast', value: 2 },
 ]
 export const CAMERA_ZOOM_PRESETS = [
-  { key: 'zoomVeryClose', value: 1.3 },
-  { key: 'zoomClose', value: 1.15 },
+  { key: 'zoomClose', value: 1.3 },
   { key: 'zoomStandard', value: 1 },
-  { key: 'zoomFar', value: 0.85 },
-  { key: 'zoomVeryFar', value: 0.7 },
+  { key: 'zoomFar', value: 0.7 },
 ]
 const DEV_SPEED_PRESETS = [...SPEED_PRESETS, { key: '4x', value: 4 }, { key: '8x', value: 8 }]
 export const SPEED_VALUES = DEV_SPEED_PRESETS.map(({ value }) => String(value))

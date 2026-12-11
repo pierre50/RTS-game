@@ -253,6 +253,7 @@
 .resource {
   display: flex;
   align-items: center;
+  gap: var(--ui-gap-5);
 }
 
 .resource > div {
@@ -522,9 +523,12 @@
 }
 
 .hud-icon-btn {
-  width: 32px;
-  height: 32px;
-  min-height: initial;
+  box-sizing: border-box;
+  width: var(--ui-hud-button-size);
+  height: var(--ui-hud-button-size);
+  min-width: var(--ui-hud-button-size);
+  min-height: var(--ui-hud-button-size);
+  flex-shrink: 0;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -583,4 +587,191 @@
 .player-stats-name--dead {
   opacity: 0.45;
   text-decoration: line-through;
+}
+
+/* Match HUD controls to the game viewport without blocking the map between them. */
+.game-play-hud .topbar {
+  left: 0;
+  top: max(8px, env(safe-area-inset-top));
+  display: flex;
+  justify-content: center;
+  background: none;
+  border: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.game-play-hud .topbar-resources {
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-gap-8);
+  max-width: calc(100% - 112px);
+  padding: 4px 8px;
+  border: var(--ui-bar-border);
+  border-radius: var(--main-border-radius);
+  background: var(--ui-bar-bg);
+  pointer-events: auto;
+}
+
+.game-play-hud .topbar-options {
+  position: absolute;
+  top: 0;
+  right: max(8px, env(safe-area-inset-right));
+  pointer-events: auto;
+}
+
+.game-play-hud .topbar-options-menu {
+  margin: 0;
+}
+
+.hud-sidebar {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.hud-sidebar-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.hud-sidebar .bottombar-map-wrap {
+  width: 242px;
+  height: 122px;
+  pointer-events: none;
+}
+
+.hud-sidebar .bottombar-map,
+.hud-sidebar button {
+  pointer-events: auto;
+}
+
+.hud-icon-btn svg {
+  display: block;
+  width: var(--ui-hud-icon-size);
+  height: var(--ui-hud-icon-size);
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.game-play-hud .player-stats-btn {
+  position: relative;
+  top: auto;
+  right: auto;
+}
+
+.game-play-hud .player-stats {
+  position: static;
+  align-items: flex-start;
+  max-width: calc(100vw - 24px);
+  max-height: max(60px, calc(100dvh - 360px));
+  overflow: auto;
+  pointer-events: auto;
+  border: var(--ui-slot-border);
+  border-radius: var(--main-border-radius);
+  background: var(--surface-dark-solid);
+}
+
+.game-play-hud [hidden] {
+  display: none !important;
+}
+
+.game-play-hud.is-placing-building > :not(.placement-cancel) {
+  display: none !important;
+}
+
+.game-play-hud .placement-cancel {
+  position: absolute;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 12;
+  pointer-events: auto;
+}
+
+.game-play-hud .bottombar {
+  box-sizing: border-box;
+  grid-template-columns: 160px minmax(0, 1fr);
+  width: 100%;
+  min-height: 122px;
+  gap: 12px;
+  padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+}
+
+.game-play-hud .bottombar-menu {
+  min-width: 0;
+  max-width: none;
+  gap: 6px;
+  align-items: flex-start;
+  max-height: 116px;
+  padding: 2px;
+}
+
+.game-play-hud .bottombar-menu-box {
+  min-width: var(--ui-hud-button-size);
+  min-height: var(--ui-hud-button-size);
+}
+
+.game-play-hud .bottombar-menu-box .img {
+  box-sizing: border-box;
+  width: var(--ui-hud-button-size);
+  height: var(--ui-hud-button-size);
+  object-fit: contain;
+}
+
+.selection-actions {
+  position: absolute;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: calc(100% + 8px);
+  display: flex;
+  gap: 8px;
+}
+
+.game-play-hud .hud-icon-btn:focus-visible {
+  outline: 2px solid var(--focus-outline-color);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .hud-sidebar .bottombar-map-wrap {
+    width: 180px;
+    height: 90px;
+  }
+
+  .game-play-hud .bottombar {
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .game-play-hud .topbar-resources {
+    gap: 4px;
+  }
+}
+
+@media (max-width: 480px) {
+  .game-play-hud .topbar-resources {
+    gap: 2px;
+    padding: 4px;
+  }
+
+  .game-play-hud .resource > div {
+    min-width: 0;
+    width: auto;
+    font-size: 10px;
+  }
+
+  .game-play-hud .resource-content {
+    width: 20px;
+    height: 20px;
+  }
 }

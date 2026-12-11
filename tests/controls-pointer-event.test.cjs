@@ -48,6 +48,7 @@ function loadControls() {
       isometricToCartesian: () => [0, 0],
       pointsDistance: () => 0,
     },
+    '../lib/selectionActions': {},
     '../lib/settings': { getCameraZoom: () => 1 },
     '../constants': {
       IS_MOBILE: false,

@@ -63,8 +63,6 @@ export class MapEditorHud {
   updatePlayerMiniMap: (owner: PlayerLike) => void
   minimapInputController: MinimapInputController
   selection: RuntimeEntity | null
-  toggle?: HTMLButtonElement
-  toggled!: boolean
 
   detailLabel!: HTMLDivElement
   detailList!: HTMLDivElement
@@ -168,7 +166,6 @@ export class MapEditorHud {
     this.gameHud.appendChild(this.bottombar)
     document.body.appendChild(this.gameHud)
 
-    this.toggled = false
     this.minimapManager = new MinimapManager(this)
     this.updatePlayerMiniMap = this.minimapManager.updatePlayerMiniMap
     this.updateResourcesMiniMap = this.minimapManager.updateResourcesMiniMap

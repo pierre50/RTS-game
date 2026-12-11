@@ -106,6 +106,8 @@
   --ui-gap-40: 40px;
 
   --ui-slot-size: 45px;
+  --ui-hud-button-size: 48px;
+  --ui-hud-icon-size: 24px;
   --ui-resource-icon-width: 22px;
   --ui-resource-icon-height: 13px;
   --ui-button-width: 250px;

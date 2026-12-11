@@ -1,8 +1,6 @@
 import { getIconPath } from '../lib'
-import { t } from '../lib/lang'
 import type Menu from '../classes/Menu'
 
-const AGE_LABEL_KEYS = ['stoneAge', 'toolAge', 'bronzeAge', 'ironAge'] as const
 const RESOURCE_NAMES = ['wood', 'food', 'stone', 'gold'] as const
 type ResourceName = (typeof RESOURCE_NAMES)[number]
 type ResourcePlayer = Partial<Record<ResourceName, number>> & { age?: number }
@@ -38,15 +36,11 @@ export class TopbarView {
     menu.resources.className = 'topbar-resources'
     RESOURCE_NAMES.forEach(res => this.setResourceBox(res))
 
-    menu.age = document.createElement('div')
-    menu.age.className = 'topbar-age'
-
     const options = document.createElement('div')
     options.className = 'topbar-options'
     options.appendChild(menu.pauseMenu.createOpenButton())
 
     menu.topbar.appendChild(menu.resources)
-    menu.topbar.appendChild(menu.age)
     menu.topbar.appendChild(options)
     menu.gameHud.prepend(menu.topbar)
   }
@@ -76,13 +70,11 @@ export class TopbarView {
     } = this
     RESOURCE_NAMES.forEach(prop => {
       const resourcePlayer = player as ResourcePlayer | null
-      const val = Math.min(resourcePlayer?.[prop] || 0, 99999)
+      const val = Math.min(resourcePlayer?.[prop] || 0, 9999)
       const text = String(val)
       if (this.resourceEls[prop].textContent !== text) this.resourceEls[prop].textContent = text
     })
     const age = (player as ResourcePlayer | null)?.age || 0
-    const ageText = t(AGE_LABEL_KEYS[Math.max(0, Math.min(age, 3))])
-    if (this.menu.age.textContent !== ageText) this.menu.age.textContent = ageText
     this.updateAgeTheme(age)
   }
 

@@ -4,6 +4,7 @@ import { instanceIsInPlayerSight } from './grid'
 import { degreeToDirection, uuidv4 } from './maths'
 import { playClickSound } from './uiSound'
 import { t } from './lang'
+import { createUiIcon } from '../ui/icons'
 import type { GridPosition } from '../types/grid'
 import type { AnimatedSprite, Ticker } from 'pixi.js'
 import type { ConfigValue } from '../types/config'
@@ -457,8 +458,8 @@ export class Modal {
 
     const closeBtn = document.createElement('button')
     closeBtn.type = 'button'
-    closeBtn.className = 'modal-close ui-btn'
-    closeBtn.textContent = '✕'
+    closeBtn.className = 'modal-close'
+    closeBtn.appendChild(createUiIcon('close'))
     closeBtn.setAttribute('aria-label', t('close'))
     closeBtn.addEventListener('click', playClickSound)
     closeBtn.addEventListener('click', () => this._dismiss())

@@ -5,6 +5,8 @@ import { TopbarView } from '../ui/TopbarView'
 import { PauseMenu } from '../ui/PauseMenu'
 import { MinimapInputController } from '../ui/MinimapInputController'
 import { MenuTooltip } from '../ui/MenuTooltip'
+import { createHudButton } from '../ui/hudButton'
+import { t } from '../lib/lang'
 import type { GameContextLike, MenuLike } from '../types/context'
 import type { ResourceEntity, RuntimeEntity } from '../types/entities'
 import type { PlayerLike } from '../types/player'
@@ -29,13 +31,13 @@ export default class Menu implements MenuLike {
   topbarView: TopbarView
   minimapInputController: MinimapInputController
   menuTooltip: MenuTooltip
-  toggle?: HTMLButtonElement
-  toggled: boolean
+  sidebar: HTMLDivElement
+  selectionActions: HTMLDivElement
+  placementCancel: HTMLButtonElement
   icons!: Record<string, string>
   infoIcons!: Record<string, string>
   topbar!: HTMLDivElement
   resources!: HTMLDivElement
-  age!: HTMLDivElement
   updatePlayerMiniMap: (owner: PlayerLike) => void
   updateResourcesMiniMap: () => void
   updateCameraMiniMap: () => void
@@ -45,9 +47,15 @@ export default class Menu implements MenuLike {
   constructor(context: GameContextLike) {
     this.context = context
     this.gameHud = document.createElement('div')
-    this.gameHud.className = 'game-hud'
+    this.gameHud.className = 'game-hud game-play-hud'
+    this.sidebar = document.createElement('div')
+    this.sidebar.className = 'hud-sidebar'
+    this.selectionActions = document.createElement('div')
+    this.selectionActions.className = 'selection-actions'
+    this.gameHud.appendChild(this.sidebar)
     this.bottombar = document.createElement('div')
     this.bottombar.className = 'bottombar bar'
+    this.bottombar.hidden = true
     this.bottombarInfo = document.createElement('div')
     this.bottombarInfo.className = 'bottombar-info'
     this.bottombarMenu = document.createElement('div')
@@ -69,8 +77,31 @@ export default class Menu implements MenuLike {
     this.bottombarMap.appendChild(this.cameraMinimap)
     this.bottombar.appendChild(this.bottombarInfo)
     this.bottombar.appendChild(this.bottombarMenu)
-    this.bottombar.appendChild(bottombarMapWrap)
+    const minimapSection = document.createElement('div')
+    minimapSection.className = 'hud-sidebar-section'
+    bottombarMapWrap.id = 'hud-minimap'
+    const minimapButton = createHudButton('map', t('minimap'), () => {
+      bottombarMapWrap.hidden = !bottombarMapWrap.hidden
+      minimapButton.setAttribute('aria-expanded', String(!bottombarMapWrap.hidden))
+      minimapButton.classList.toggle('is-active', !bottombarMapWrap.hidden)
+      this.minimapInputController.onPointerCancel()
+      if (!bottombarMapWrap.hidden) this.updateCameraMiniMapEvt()
+    })
+    minimapButton.classList.add('minimap-btn', 'is-active')
+    minimapButton.setAttribute('aria-expanded', 'true')
+    minimapButton.setAttribute('aria-controls', bottombarMapWrap.id)
+    minimapSection.appendChild(minimapButton)
+    minimapSection.appendChild(bottombarMapWrap)
+    this.sidebar.appendChild(minimapSection)
+    this.bottombar.appendChild(this.selectionActions)
     this.gameHud.appendChild(this.bottombar)
+    this.placementCancel = createHudButton('close', t('cancel'), () => {
+      if (this.context.controls.isInteractionBlocked()) return
+      this.context.controls.removeMouseBuilding()
+    })
+    this.placementCancel.classList.add('placement-cancel')
+    this.placementCancel.hidden = true
+    this.gameHud.appendChild(this.placementCancel)
     document.body.appendChild(this.gameHud)
 
     this.minimapManager = new MinimapManager(this)
@@ -80,7 +111,6 @@ export default class Menu implements MenuLike {
     this.topbarView = new TopbarView(this)
     this.minimapInputController = new MinimapInputController(this)
     this.menuTooltip = new MenuTooltip()
-    this.toggled = false
 
     this.topbarView.build()
     this.minimapInputController.bind()
@@ -111,6 +141,16 @@ export default class Menu implements MenuLike {
 
   updateTopbar(): void {
     this.topbarView.update()
+  }
+
+  setBuildingPlacement(active: boolean): void {
+    this.gameHud.classList.toggle('is-placing-building', active)
+    this.placementCancel.hidden = !active
+    if (active) {
+      this.menuTooltip.clearLongPress()
+      this.menuTooltip.hide()
+      this.minimapInputController.onPointerCancel()
+    }
   }
 
   updateAgeTheme(age = 0): void {
@@ -207,6 +247,7 @@ export default class Menu implements MenuLike {
     return this.bottombarManager.getTechnologyButton(type)
   }
   handleHotkey(key: string): void {
+    if (this.context.controls.mouseBuilding) return
     return this.bottombarManager.handleHotkey(key)
   }
 }

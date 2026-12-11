@@ -1,4 +1,6 @@
 import type { Ticker } from 'pixi.js'
+import { t } from '../lib/lang'
+import { createHudButton } from './hudButton'
 import { canPlayerStillAct, isPlayerEliminated } from '../lib'
 import type Menu from '../classes/Menu'
 import type { PlayerLike } from '../types/player'
@@ -22,28 +24,32 @@ export class PlayerStatsManager {
   constructor(menu: Menu) {
     this.menu = menu
     this._open = false
-    this._renderEveryMs = 250
+    this._renderEveryMs = 1000
     this._renderCooldownMs = 0
     this._renderSignature = null
     this._tickRender = ticker => this.update(ticker?.elapsedMS || 0)
 
-    this.btn = document.createElement('button')
-    this.btn.className = 'player-stats-btn hud-icon-btn ui-btn'
-    this.btn.textContent = 'S'
-    this.btn.addEventListener('pointerdown', evt => {
-      evt.preventDefault()
-      evt.stopPropagation()
-      this._toggle()
-    })
-    menu.bottombar.appendChild(this.btn)
+    const section = document.createElement('div')
+    section.className = 'hud-sidebar-section'
+    this.btn = createHudButton('stats', t('playerStats'), () => this._toggle())
+    this.btn.classList.add('player-stats-btn')
+    this.btn.setAttribute('aria-expanded', 'false')
+    this.btn.setAttribute('aria-controls', 'player-stats')
+    section.appendChild(this.btn)
 
     this.el = document.createElement('div')
+    this.el.id = 'player-stats'
     this.el.className = 'player-stats'
-    document.body.appendChild(this.el)
+    this.el.hidden = true
+    section.appendChild(this.el)
+    menu.sidebar.appendChild(section)
   }
 
   _toggle(): void {
     this._open = !this._open
+    this.btn.setAttribute('aria-expanded', String(this._open))
+    this.btn.classList.toggle('is-active', this._open)
+    this.el.hidden = !this._open
     if (this._open) {
       this.menu.context.app.ticker.add(this._tickRender)
       this._render()
@@ -67,7 +73,7 @@ export class PlayerStatsManager {
     return sorted.map((p: PlayerLike, rank: number) => {
       const dead = isPlayerEliminated(p)
       const isMe = p === me
-      const label = isMe ? 'You' : (p.color?.charAt(0).toUpperCase() ?? '') + p.color?.slice(1)
+      const label = isMe ? t('you') : (p.color?.charAt(0).toUpperCase() ?? '') + p.color?.slice(1)
       return {
         dead,
         colorHex: p.colorHex,

@@ -12,8 +12,8 @@
   --ui-bar-border: 2px outset #b7ada1;
   --ui-slot-border: 2px inset #b7ada1;
   --ui-text-color: #f6ead8;
-  --ui-text-shadow: 1px 1px rgba(0, 0, 0, 0.55);
-  --ui-plain-text-shadow: var(--text-shadow-light-ui);
+  --ui-text-shadow: var(--text-shadow-dark-ui);
+  --ui-plain-text-shadow: var(--text-shadow-dark-ui);
   --ui-map-shadow-dark: #554d46;
   --ui-map-shadow-light: #b7ada1;
 }

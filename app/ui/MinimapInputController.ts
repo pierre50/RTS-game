@@ -14,7 +14,6 @@ export class MinimapInputController {
   longClick: boolean
   mouseHoldTimeout: ReturnType<typeof setTimeout> | null
   pointerSession: PointerSession | null
-  private toggleMediaQuery?: MediaQueryList
 
   constructor(menu: MinimapHostLike) {
     this.menu = menu
@@ -29,29 +28,6 @@ export class MinimapInputController {
     menu.bottombarMap.addEventListener('pointermove', this.onPointerMove)
     menu.bottombarMap.addEventListener('pointerup', this.onPointerUp)
     menu.bottombarMap.addEventListener('pointercancel', this.onPointerCancel)
-
-    menu.toggle = document.createElement('button')
-    menu.toggle.type = 'button'
-    menu.toggle.className = 'toggle hud-icon-btn ui-btn'
-    menu.toggle.setAttribute('aria-label', 'Toggle bottom bar')
-    this.updateToggleIcon()
-    menu.toggle.addEventListener('pointerdown', this.onTogglePointerDown)
-    this.toggleMediaQuery = window.matchMedia('(pointer: coarse), (max-width: 800px) and (max-height: 600px)')
-    this.toggleMediaQuery.addEventListener('change', this.updateToggleVisibility)
-    this.updateToggleVisibility()
-  }
-
-  private updateToggleVisibility = (): void => {
-    const { menu } = this
-    if (!menu.toggle) return
-    if (this.toggleMediaQuery?.matches) {
-      menu.gameHud.appendChild(menu.toggle)
-    } else {
-      menu.toggle.remove()
-      // Keep the bottom bar accessible when its toggle disappears on desktop.
-      menu.toggled = false
-      menu.bottombar.classList.remove('hidden')
-    }
   }
 
   onPointerDown = (evt: PointerEvent): void => {
@@ -137,25 +113,13 @@ export class MinimapInputController {
     this.pointerSession = null
   }
 
-  onTogglePointerDown = (evt: Event): void => {
-    evt.preventDefault()
-    const { menu } = this
-    menu.toggled = !menu.toggled
-    this.updateToggleIcon()
-    menu.bottombar.classList.toggle('hidden', menu.toggled)
-    evt.stopPropagation()
-  }
-
-  updateToggleIcon(): void {
-    if (this.menu.toggle) this.menu.toggle.textContent = 'M'
-  }
-
   getMinimapPointer(evt: PointerEvent): { x: number; y: number } {
-    const rect = (evt.target as HTMLElement).getBoundingClientRect()
-    const minimapFactor = this.menu.minimapManager.getMinimapFactor()
+    const rect = this.menu.bottombarMap.getBoundingClientRect()
+    const { factor, translate } = this.menu.minimapManager.getMinimapParams()
+    const canvas = this.menu.cameraMinimap
     return {
-      x: (evt.clientX - rect.left - rect.width / 2) * minimapFactor,
-      y: (evt.clientY - rect.top - 3) * minimapFactor,
+      x: (((evt.clientX - rect.left) * canvas.width) / rect.width - 2 * translate) * factor,
+      y: (((evt.clientY - rect.top) * canvas.height) / rect.height) * factor,
     }
   }
 
@@ -166,12 +130,9 @@ export class MinimapInputController {
 
   destroy(): void {
     clearTimeout(this.mouseHoldTimeout ?? undefined)
-    this.toggleMediaQuery?.removeEventListener('change', this.updateToggleVisibility)
     this.menu.bottombarMap?.removeEventListener('pointerdown', this.onPointerDown)
     this.menu.bottombarMap?.removeEventListener('pointermove', this.onPointerMove)
     this.menu.bottombarMap?.removeEventListener('pointerup', this.onPointerUp)
     this.menu.bottombarMap?.removeEventListener('pointercancel', this.onPointerCancel)
-    this.menu.toggle?.removeEventListener('pointerdown', this.onTogglePointerDown)
-    this.menu.toggle?.remove()
   }
 }

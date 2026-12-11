@@ -69,7 +69,7 @@ test('numeric BFS preserves every capped navigation result and diagnostic', () =
     '../constants': constants,
     '../lib': maths,
     './AIMilitary': { AIMilitary: class {} },
-    './config': { AI_DIFFICULTIES: { medium: {} } },
+    './config': load(app('ai/config.ts'), { '../constants': { BUILDING_TYPES: {}, UNIT_TYPES: {} } }),
     './unitGroups': {},
   })
   const rand = random(914)

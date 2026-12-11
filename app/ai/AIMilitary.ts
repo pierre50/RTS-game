@@ -802,12 +802,11 @@ export class AIMilitary {
       }
     }
 
-    const regroupCooldownMs = Math.max(8000, Math.round(difficultyConfig.attackCooldownMs * 0.75))
     if (
       inactifMilitary.length >= minAttackers &&
       ai.phase === 'attack' &&
       ai.getEnemyMemories({ family: FAMILY_TYPES.building, freshWithin: 45000 }).length &&
-      ai.getNow() - (ai.lastAttackWaveAt || 0) >= regroupCooldownMs
+      ai.getNow() - (ai.lastAttackWaveAt || 0) >= difficultyConfig.attackCooldownMs
     ) {
       const target = this.getBestEnemyTarget(inactifMilitary, true)
       const reinforcingActiveAssault = this.hasActiveAssault()

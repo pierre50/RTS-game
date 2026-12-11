@@ -185,6 +185,8 @@ test('town center shows a villager button that queues and cancels production', (
     '../lib/buildings/walls': {},
     '../lib/buildings/towers': {},
     './BaseEntityInterface': {},
+    './hudButton': {},
+    '../lib/selectionActions': {},
     '../lib/uiSound': { playUiSound: () => {} },
   })
   const manager = new BottombarManager(menu)
@@ -247,6 +249,8 @@ test('villager button rejects both click paths at 200/204', () => {
     '../lib/buildings/walls': {},
     '../lib/buildings/towers': {},
     './BaseEntityInterface': {},
+    './hudButton': {},
+    '../lib/selectionActions': {},
     '../lib/uiSound': { playUiSound: () => {} },
   })
   const manager = new BottombarManager(menu)

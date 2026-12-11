@@ -3,6 +3,7 @@ import { playClickSound } from '../lib/uiSound'
 import { t } from '../lib/lang'
 import { buildSettingsContent } from './settingsPanel'
 import { openSaveListModal } from './saveListModal'
+import { createHudButton } from './hudButton'
 import type Menu from '../classes/Menu'
 
 export class PauseMenu {
@@ -13,12 +14,8 @@ export class PauseMenu {
   }
 
   createOpenButton(): HTMLButtonElement {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'topbar-options-menu ui-btn'
-    button.innerText = t('menuBtn')
-    button.addEventListener('click', playClickSound)
-    button.addEventListener('click', () => this.open())
+    const button = createHudButton('menu', t('menuBtn'), () => this.open())
+    button.classList.add('topbar-options-menu')
     return button
   }
 

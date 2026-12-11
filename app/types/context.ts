@@ -32,6 +32,7 @@ export interface MenuLike {
   icons?: Record<string, string>
   infoIcons?: Record<string, string>
   handleHotkey?(key: string): void
+  setBuildingPlacement?(active: boolean): void
   showMessage(message: string, type?: string): void
   setBottombar(selection?: RuntimeEntity | null): void
   updateTopbar(): void
@@ -59,6 +60,7 @@ interface EntityPreviewLike {
 
 interface MinimapManagerLike {
   getMinimapFactor(): number
+  getMinimapParams(): { factor: number; translate: number }
 }
 
 export interface MinimapHostLike {
@@ -71,8 +73,6 @@ export interface MinimapHostLike {
   cameraMinimap: HTMLCanvasElement
   playersMinimap: MinimapPlayerCanvas[]
   minimapManager: MinimapManagerLike
-  toggle?: HTMLButtonElement
-  toggled: boolean
 }
 
 interface RallyPointControllerLike {
