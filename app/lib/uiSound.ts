@@ -17,6 +17,7 @@ export function playClickSound(): void {
 }
 
 export function playUiSound(soundId: SoundId): void {
+  if (document.visibilityState !== 'visible' || !document.hasFocus()) return
   const audio = getAudio(soundId)
   audio.currentTime = 0
   audio.volume = getVolume()

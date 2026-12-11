@@ -70,6 +70,9 @@ type RestoringMobileEntity = (UnitEntity | AnimalEntity) & {
   setPath?: UnitEntity['setPath']
   stop?: UnitEntity['stop']
   work?: string | null
+  targetMemory?: UnitEntity['targetMemory']
+  previousTargetMemory?: UnitEntity['previousTargetMemory']
+  resumeTargetOrder?: () => void
 }
 function isRuntimeEntity(value: ContainerChild | null): value is RuntimeEntity & ContainerChild {
   return Boolean(value && typeof (value as Partial<RuntimeEntity>).family === 'string')
@@ -144,10 +147,13 @@ export function processUnit(unit: RestoringMobileEntity, context: MapGenerationM
   const savedPath: RuntimeCell[] = Array.isArray(unit.path) ? unit.path : []
   const savedAction = unit.action
   const savedBuildQueue = Array.isArray(restoringUnit.buildQueue) ? restoringUnit.buildQueue : []
+  if (!unit.isDead && unit.previousTargetMemory) unit.owner?.views.trackTarget?.(unit.previousTargetMemory)
   if (unit.previousDest) {
     unit.previousDest = getDest(unit.previousDest, context)
   }
-  if (unit.dest && !unit.isDead) {
+  if (unit.targetMemory && unit.resumeTargetOrder && !unit.isDead) {
+    unit.resumeTargetOrder()
+  } else if (unit.dest && !unit.isDead) {
     const dest = getDest(unit.dest, context)
     if (dest) {
       unit.dest = null

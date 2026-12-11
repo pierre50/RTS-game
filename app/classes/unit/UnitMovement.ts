@@ -12,6 +12,7 @@ import {
   instanceContactInstance,
   instancesDistance,
   moveTowardPoint,
+  playerCanSeeInstance,
   updateInstanceVisibility,
 } from '../../lib'
 import type { RuntimeEntity, UnitEntity } from '../../types/entities'
@@ -82,13 +83,27 @@ const BLOCKED_GATHER_APPROACH_ACTIONS = new Set([
 
 const MAX_BLOCKED_GATHER_APPROACH_DISTANCE = 6
 
-type SendToOptions = { forceRepath?: boolean; allowBlockedGatherApproach?: boolean }
+type SendToOptions = { forceRepath?: boolean; allowBlockedGatherApproach?: boolean; retryBlockedMove?: boolean }
 
 export class UnitMovement {
   unit: UnitEntity
 
   constructor(unit: UnitEntity) {
     this.unit = unit
+  }
+
+  private waitForBlockedMove(dest: RuntimeEntity | RuntimeCell, action: string | null): boolean {
+    const unit = this.unit
+    if (action || (unit.i === dest.i && unit.j === dest.j)) return false
+    const waiting = unit.context?.map?.blockedMovement?.wait(unit, () =>
+      this.sendToEvt(dest, null, { forceRepath: true, retryBlockedMove: true })
+    )
+    if (!waiting) return false
+    unit.stopInterval?.()
+    unit.path = []
+    unit.inactif = false
+    unit.setTextures?.(SHEET_TYPES.standing)
+    return true
   }
 
   sendToPostBuildResource(): boolean {
@@ -188,12 +203,12 @@ export class UnitMovement {
   sendToEvt(
     dest: RuntimeEntity | RuntimeCell | null,
     action: string | null,
-    { forceRepath = false, allowBlockedGatherApproach = true }: SendToOptions = {}
+    { forceRepath = false, allowBlockedGatherApproach = true, retryBlockedMove = false }: SendToOptions = {}
   ) {
     const startedAt = performance.now()
     if (forceRepath) this.unit.context?.performance?.record?.('unit.repath', 0)
     try {
-      return this._sendToEvt(dest, action, { forceRepath, allowBlockedGatherApproach })
+      return this._sendToEvt(dest, action, { forceRepath, allowBlockedGatherApproach, retryBlockedMove })
     } finally {
       this.unit.context?.performance?.record?.('unit.command', performance.now() - startedAt)
     }
@@ -202,13 +217,14 @@ export class UnitMovement {
   _sendToEvt(
     dest: RuntimeEntity | RuntimeCell | null,
     action: string | null,
-    { forceRepath = false, allowBlockedGatherApproach = true }: SendToOptions = {}
+    { forceRepath = false, allowBlockedGatherApproach = true, retryBlockedMove = false }: SendToOptions = {}
   ) {
     const unit = this.unit
     const map = unit.context?.map
     if (unit.actionLocked) {
       return unit.queueOrder?.(dest ?? (() => {}), action)
     }
+    if (!retryBlockedMove) map?.blockedMovement?.cancel(unit)
     const currentDest = unit.dest
     if (
       !forceRepath &&
@@ -227,6 +243,13 @@ export class UnitMovement {
     unit.path = []
     let path: RuntimeCell[] = []
     if (unit.isDead || !map) return
+    if (!action) unit.clearTargetMemory?.(true)
+    unit.rememberTarget?.(dest, action)
+    if (isRuntimeEntity(dest)) {
+      unit.dest = dest
+      unit.action = action
+      if (unit.updateTargetOrder?.()) return
+    }
     if (!dest || isDestroyedEntity(dest)) {
       unit.stop?.()
       return
@@ -257,6 +280,7 @@ export class UnitMovement {
       if (destCell.solid) {
         path = getInstanceClosestFreeCellPath<RuntimeCell>(unit, dest, map)
         if (!path.length && unit.work) {
+          if (this.waitForBlockedMove(dest, action)) return
           if (
             allowBlockedGatherApproach &&
             isRuntimeEntity(dest) &&
@@ -273,6 +297,7 @@ export class UnitMovement {
       } else if (!allowWaterCellCategory && destCell.category === 'Water') {
         const approach = this.findClosestReachableCellNearTarget(dest, 1, true)
         if (!approach) {
+          if (this.waitForBlockedMove(dest, action)) return
           if (
             allowBlockedGatherApproach &&
             isRuntimeEntity(dest) &&
@@ -301,6 +326,7 @@ export class UnitMovement {
     if (path.length) {
       unit.setPath?.(path)
     } else {
+      if (map.grid[dest.i]?.[dest.j] && this.waitForBlockedMove(dest, action)) return
       if (allowBlockedGatherApproach && isRuntimeEntity(dest) && this.approachBlockedGatherTarget(dest, action ?? ''))
         return
       if (action === ACTION_TYPES.delivery) {
@@ -313,6 +339,7 @@ export class UnitMovement {
 
   isUnitAtDest(action: string | null | undefined, dest: RuntimeEntity | RuntimeCell | null | undefined): boolean {
     const unit = this.unit
+    if (unit.searchingTarget) return false
     if (!action || !dest) return false
     const effectiveRange =
       unit.type === UNIT_TYPES.villager && action === ACTION_TYPES.hunt ? unit.huntRange || 4 : unit.range
@@ -330,8 +357,12 @@ export class UnitMovement {
     const unit = this.unit
     const dest = unit.dest
     if (!dest || !unit.realDest) return false
+    if (unit.searchingTarget) return false
     return (
-      (dest.i !== unit.realDest.i || dest.j !== unit.realDest.j) && instancesDistance(unit, dest) <= (unit.sight ?? 0)
+      (dest.i !== unit.realDest.i || dest.j !== unit.realDest.j) &&
+      (unit.targetMemory && isRuntimeEntity(dest)
+        ? Boolean(unit.context?.map?.revealEverything || playerCanSeeInstance(dest, unit.owner))
+        : instancesDistance(unit, dest) <= (unit.sight ?? 0))
     )
   }
 
@@ -345,6 +376,7 @@ export class UnitMovement {
     const unit = this.unit
     const map = unit.context?.map
     if (!map || !unit.path?.length) return
+    if (unit.updateTargetOrder?.()) return
     const next = unit.path[unit.path.length - 1]
     const nextCell = map.grid[next.i][next.j]
     const dest = unit.dest
@@ -397,6 +429,7 @@ export class UnitMovement {
       }
       map.updateInstanceBucket(unit, oldI, oldJ)
       updateInstanceVisibility(unit)
+      if (unit.updateTargetOrder?.()) return
       if (unit.transportCapacity && unit.owner?.isPlayed && unit.owner.selectedUnit === unit) {
         unit.context?.menu.setBottombar(unit)
       }
@@ -444,7 +477,7 @@ export class UnitMovement {
       dest.die?.()
     }
     if (unit.action === ACTION_TYPES.hunt && dest && unit.getActionCondition?.(dest, ACTION_TYPES.takemeat)) {
-      unit.previousDest ? unit.goBackToPrevious?.() : unit.sendToTakeMeat(dest, true)
+      unit.previousDest || unit.previousTargetMemory ? unit.goBackToPrevious?.() : unit.sendToTakeMeat(dest, true)
       return true
     }
     if (
@@ -471,6 +504,7 @@ export class UnitMovement {
 
   affectNewDest() {
     const unit = this.unit
+    if (unit.updateTargetOrder?.()) return
     unit.stopInterval?.()
     unit.path = []
     unit.blockedGatherApproach = null
@@ -504,7 +538,7 @@ export class UnitMovement {
       (!dest || !unit.getActionCondition?.(dest, ACTION_TYPES.build))
 
     if (lostBuildTarget) {
-      if (unit.previousDest || unit.previousWork) {
+      if (unit.previousDest || unit.previousTargetMemory || unit.previousWork) {
         unit.goBackToPrevious?.()
         return
       }
@@ -576,7 +610,7 @@ export class UnitMovement {
       return
     }
 
-    if (unit.previousDest && unit.action !== ACTION_TYPES.delivery) {
+    if ((unit.previousDest || unit.previousTargetMemory) && unit.action !== ACTION_TYPES.delivery) {
       unit.goBackToPrevious?.()
       return
     }

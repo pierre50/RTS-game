@@ -29,6 +29,7 @@ type VisibilityContext = {
     revealEverything?: boolean
   }
   player?: PlayerLike
+  players?: PlayerLike[]
   editor?: object
 }
 
@@ -80,6 +81,17 @@ function syncVisibleSet(target: ViewerSet, source: ReadonlySet<VisionViewerRef>)
 function updateAIKnowledge(globalCell: RuntimeCell, viewer: PlayerLike, { staticOnly = false } = {}): void {
   const owner = viewer
   const known = viewer.views.getKnownOccupant(globalCell.i, globalCell.j)
+  if (
+    !staticOnly &&
+    known?.family === FAMILY_TYPES.resource &&
+    (known !== globalCell.has || known.isDead || known.isDestroyed || (known.quantity ?? 0) <= 0)
+  ) {
+    owner.foundedTrees?.delete(known)
+    owner.foundedBerrybushs?.delete(known)
+    owner.foundedStones?.delete(known)
+    owner.foundedGolds?.delete(known)
+    owner.foundedFish?.delete(known)
+  }
 
   if (globalCell.has && (!known || known.label !== globalCell.has.label)) {
     viewer.views.setKnownOccupant(globalCell.i, globalCell.j, globalCell.has)
@@ -193,6 +205,7 @@ function updateVisibilityNow(instance: VisibilityEntity): void {
       const [i, j] = owner.views.coordinates(index)
       const globalCell = map.grid[i][j]
       for (const viewer of visiblePlayers) {
+        if (globalCell.has) viewer.views.observeTarget?.(globalCell.has, map.revealEverything)
         viewer.views.removeViewer(i, j, instance)
       }
       syncVisibleSet(globalCell.viewBy, player.views.getViewers(i, j))
@@ -210,6 +223,8 @@ function updateVisibilityNow(instance: VisibilityEntity): void {
 
       for (const viewer of visiblePlayers) {
         viewer.views.addViewer(i, j, instance)
+        if (globalCell.has) viewer.views.observeTarget?.(globalCell.has, map.revealEverything)
+        for (const corpse of globalCell.corpses ?? []) viewer.views.observeTarget?.(corpse, map.revealEverything)
         if (viewer.views.setViewed(i, j)) {
           viewer.cellViewed++
         }
@@ -235,4 +250,7 @@ function updateVisibilityNow(instance: VisibilityEntity): void {
 
   instance.visibleCells = newVisible
   instance._visibleScratch = prevVisible
+  for (const observer of context?.players ?? [player]) {
+    observer.views.observeTarget?.(instance, map.revealEverything)
+  }
 }

@@ -4,8 +4,12 @@ import type { SaveDestination, SaveGridPoint, SaveReference } from './save'
 import type { AnimalConfig, BuildingConfig, ProjectileConfig, TechnologyConfig, UnitConfig } from './config'
 import type { AssetAge } from './pixi'
 import type { SerializedVisionGrid, VisionViewer, VisionViewerRef } from './vision'
+import type { ObservedTarget, TargetMemory } from './targetMemory'
 
 export interface VisionGridLike {
+  trackTarget?: (memory: TargetMemory) => void
+  forgetTarget?: (memory: TargetMemory) => void
+  observeTarget?: (target: ObservedTarget, revealEverything?: boolean) => void
   length: number
   size: number
   onViewed?: ((i: number, j: number) => void) | null

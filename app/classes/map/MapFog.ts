@@ -1,17 +1,18 @@
 import { Container, Sprite, RenderTexture, Matrix } from 'pixi.js'
 import type { ContainerChild, PointData, Texture } from 'pixi.js'
 import { CELL_WIDTH, CELL_HEIGHT, CELL_DEPTH, FAMILY_TYPES, LABEL_TYPES } from '../../constants'
-import { getTerrainSetZIndex } from '../../lib'
+import { getTerrainSetZIndex, getInstanceZIndex } from '../../lib'
 import type { RuntimeEntity } from '../../types/entities'
 import type { Bounds, Viewport } from '../../types/geometry'
 import type * as MapTypes from '../../types/map'
 import type { PlayerLike } from '../../types/player'
 import { _DW, _DH } from '../cell/CellFog'
-import { Cell } from '../cell'
+import { Cell, GenerationCell } from '../cell'
 import { RuntimeCell, type RuntimeCellContext, type RuntimeCellSource } from '../cell/RuntimeCell'
 import { getGaiaAnimals } from '../../lib'
 import { ViewportFogRenderer } from './ViewportFogRenderer'
-import { TerrainTextureCache } from './TerrainTextureCache'
+import { TerrainTextureCache, captureTerrainDraws } from './TerrainTextureCache'
+import { prepareGenerationTerrain } from './GenerationTerrainBaker'
 
 type PixiRendererLike = {
   gl?: { getParameter(parameter: number): number; MAX_TEXTURE_SIZE: number } | null
@@ -159,11 +160,14 @@ export class MapFog {
 
   bakeTerrainToChunks(): void {
     this.destroyTerrainResources()
+    const renderer = this.map.context.app?.renderer
+    if (renderer && !this.map.context.editor && this.map.grid[0]?.[0] instanceof GenerationCell) {
+      if (this._bakeGenerationTerrain(renderer)) return
+    }
     if (this.map.grid[0]?.[0]?.isGenerationCell) {
       this._materializeGenerationCells()
     }
 
-    const renderer = this.map.context.app?.renderer
     if (!renderer) return
     const bakeStartedAt = performance.now()
 
@@ -342,6 +346,88 @@ export class MapFog {
     this.map.context.performance?.record?.('terrainBake.updateViewedCells', performance.now() - updateViewedStartedAt)
 
     this.map.context.performance?.record?.('terrainBake', performance.now() - bakeStartedAt)
+  }
+
+  private _bakeGenerationTerrain(renderer: PixiRendererLike): boolean {
+    const startedAt = performance.now()
+    const grid: GenerationCell[][] = []
+    for (const row of this.map.grid) {
+      const cells: GenerationCell[] = []
+      for (const cell of row) {
+        if (!(cell instanceof GenerationCell)) return false
+        cells.push(cell)
+      }
+      grid.push(cells)
+    }
+    const prepared = prepareGenerationTerrain(grid, this.map.context as ConstructorParameters<typeof Cell>[1])
+    if (!prepared) return false
+    this.map.context.performance?.record?.('terrainBake.prepareGeneration', performance.now() - startedAt)
+
+    for (const [source, cell] of prepared.replacements) this.map.grid[source.i][source.j] = cell
+    const replaceCell = (cell: FogGridCell): FogGridCell =>
+      cell instanceof GenerationCell ? prepared.replacements.get(cell) || cell : cell
+    const instances = [
+      ...getGaiaAnimals(this.map.gaia),
+      ...(this.map.context.players ?? []).flatMap(owner => [...owner.units, ...owner.buildings, ...owner.corpses]),
+      ...this.map.resources,
+    ] as RelinkableInstance[]
+    for (const instance of instances) {
+      if (instance.currentCell) instance.currentCell = replaceCell(instance.currentCell)
+      if (instance.dest?.family === FAMILY_TYPES.cell) instance.dest = replaceCell(instance.dest as FogGridCell)
+      if (instance.previousDest?.family === FAMILY_TYPES.cell)
+        instance.previousDest = replaceCell(instance.previousDest as FogGridCell)
+      if (instance.path?.length) instance.path = instance.path.map(replaceCell)
+    }
+    for (const cell of prepared.replacements.values()) {
+      if (cell.has && cell._terrainAppearance.relief) cell.has.zIndex = getInstanceZIndex(cell.has)
+    }
+
+    const backfill = new Container()
+    backfill.sortableChildren = true
+    for (const source of this.map.terrainBackfill?.children || []) {
+      if (!isBackfillSpriteSource(source)) continue
+      const sprite = new Sprite(source.texture)
+      sprite.position.copyFrom(source.position)
+      sprite.anchor.copyFrom(source.anchor)
+      sprite.roundPixels = source.roundPixels
+      sprite.zIndex = source.zIndex
+      backfill.addChild(sprite)
+    }
+    const draws = [...(captureTerrainDraws(backfill) || []), ...prepared.draws]
+    backfill.destroy({ children: true, texture: false, textureSource: false })
+    const { minX, minY, totalW, totalH } = this._getFogMapBounds()
+    const gl = renderer.gl
+    const maxTex = gl ? Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), 4096) : 4096
+    const chunksX = Math.ceil(totalW / maxTex),
+      chunksY = Math.ceil(totalH / maxTex)
+    const chunkW = totalW / chunksX,
+      chunkH = totalH / chunksY
+    const areas: Bounds[] = []
+    for (let cx = 0; cx < chunksX; cx++)
+      for (let cy = 0; cy < chunksY; cy++)
+        areas.push({
+          minX: minX + cx * chunkW,
+          minY: minY + cy * chunkH,
+          width: Math.ceil(cx === chunksX - 1 ? totalW - cx * chunkW : chunkW),
+          height: Math.ceil(cy === chunksY - 1 ? totalH - cy * chunkH : chunkH),
+        })
+    const cache = new TerrainTextureCache(this.map, renderer)
+    cache.initializeDraws(draws, areas)
+    this.terrainTextures = cache
+    const camera = getFogCameraController(this.map.context.controls)
+    const viewport = camera?.getViewportRect()
+    if (viewport) cache.update(viewport)
+    if (this.map.terrainBackfill) this.map.terrainBackfill.visible = false
+    for (const sprite of prepared.sets) this.map.addChild(sprite)
+    camera?.visibleCells?.clear()
+    this._indexFogChunkCells()
+    const player = this.map.context.player
+    if (player)
+      for (const cell of prepared.replacements.values()) {
+        if (player.views.isViewed(cell.i, cell.j)) cell.updateVisible()
+      }
+    this.map.context.performance?.record?.('terrainBake', performance.now() - startedAt)
+    return true
   }
 
   _materializeGenerationCells(): void {

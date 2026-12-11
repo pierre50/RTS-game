@@ -11,7 +11,7 @@ module.exports = function loadTypeScript(filename, mocks = {}, cache = new Map()
     filename,
     presets: [
       ['@babel/preset-env', { targets: { node: 'current' }, modules: 'commonjs' }],
-      ['@babel/preset-typescript', { allowDeclareFields: true }],
+      '@babel/preset-typescript',
     ],
   })
   new Function('module', 'exports', 'require', code)(module, module.exports, request => {

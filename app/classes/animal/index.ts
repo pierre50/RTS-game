@@ -71,6 +71,8 @@ export class Animal extends Instance implements AnimalEntity {
   strategy?: string
   ambientMovement?: boolean
   ambientWalkRange?: number
+  ambientWalkAt?: number
+  ambientCheckOriginMs?: number
   rateOfFire!: number
   sounds?: UnitSounds
 
@@ -238,6 +240,7 @@ export class Animal extends Instance implements AnimalEntity {
     this.path = []
     this.stopInterval()
     this.setTextures(SHEET_TYPES.standing)
+    this.animalBehavior.onStateChanged()
   }
 
   setDefaultInterface(element: HTMLElement, data: AnimalConfig): void {

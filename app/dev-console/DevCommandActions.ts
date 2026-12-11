@@ -30,4 +30,4 @@ export {
   toggleInstantMode,
 } from './actions/player'
 
-export { spawnBuilding, spawnUnits } from './actions/spawn'
+export { spawnAnimals, spawnBuilding, spawnUnits } from './actions/spawn'

@@ -22,6 +22,8 @@ export class AnimalLifecycle {
     animal.stopTimeout()
     animal.animalBehavior.stop()
     animal.isDead = true
+    for (const observer of animal.context.players)
+      observer.views.observeTarget?.(animal, animal.context.map.revealEverything)
     animal.zIndex--
     animal.path = []
     animal.action = null
@@ -60,6 +62,7 @@ export class AnimalLifecycle {
       context: { player, map },
     } = animal
     const percentage = getPercentage(animal.quantity, animal.totalQuantity)
+    for (const observer of animal.context.players) observer.views.observeTarget?.(animal, map.revealEverything)
     if (percentage > 25 && percentage < 50) {
       animal.sprite.currentFrame = 1
     } else if (percentage > 0 && percentage <= 25) {
@@ -93,6 +96,7 @@ export class AnimalLifecycle {
     animal.stopInterval()
     animal.animalBehavior.stop()
     animal.isDestroyed = true
+    for (const observer of animal.context.players) observer.views.observeTarget?.(animal, map.revealEverything)
     map.removeFromInstanceBucket(animal)
     const cell = map.grid[animal.i]?.[animal.j]
     if (cell?.has === animal) {

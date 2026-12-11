@@ -48,6 +48,7 @@ export type TransportUnit = GridPosition &
     eventMode?: string
     family?: string
     handleChangeDest?: () => void
+    clearTargetMemory?: (includePrevious?: boolean) => void
     inactif?: boolean
     isDead?: boolean
     isDestroyed?: boolean
@@ -257,6 +258,7 @@ export function boardTransport(unit?: TransportUnit | null, transport?: Transpor
   cargo.push(unit)
   unit.stopInterval?.()
   unit.handleChangeDest?.()
+  unit.clearTargetMemory?.(true)
   unit.path = []
   unit.action = null
   unit.dest = null

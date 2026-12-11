@@ -60,6 +60,7 @@ export class UnitCombat {
 
   performRangedAttackCycle(launchProjectile: () => void) {
     const unit = this.unit
+    if (unit.updateTargetOrder?.()) return
 
     if (!unit.getActionCondition?.(unit.dest)) {
       const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
@@ -198,6 +199,7 @@ export class UnitCombat {
         map.addChild(projectile)
       }
       this.performRangedAttackCycle(launchProjectile)
+      if (unit.path?.length || unit.searchingTarget || unit.action !== ACTION_TYPES.attack) return
       unit.startInterval?.(
         () => this.performRangedAttackCycle(launchProjectile),
         (unit.rateOfFire ?? 1) * 1000,
@@ -212,6 +214,7 @@ export class UnitCombat {
       unit.setTextures?.(SHEET_TYPES.action)
       unit.startInterval?.(
         () => {
+          if (unit.updateTargetOrder?.()) return
           const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
           if (!unit.getActionCondition?.(dest)) {
             if (dest && (dest.hitPoints ?? 0) <= 0) {

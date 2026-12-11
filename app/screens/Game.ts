@@ -89,6 +89,7 @@ export default class Game extends Container {
   _onVisibilityChange?: () => void
   _onKeydown?: (evt: KeyboardEvent) => void
   _onResize?: () => void
+  _onWindowBlur?: () => void
   _onDocumentVisibilityChange?: () => void
 
   constructor(
@@ -222,14 +223,20 @@ export default class Game extends Container {
       }
       this._handleDocumentVisible()
     }
+    this._onWindowBlur = () => {
+      sound.stopAll()
+      stopAllUiSounds()
+    }
     window.addEventListener('keydown', this._onKeydown)
     window.addEventListener('resize', this._onResize)
+    window.addEventListener('blur', this._onWindowBlur)
     document.addEventListener('visibilitychange', this._onDocumentVisibilityChange)
   }
 
   _removeWindowListeners(): void {
     window.removeEventListener('keydown', this._onKeydown as EventListener)
     window.removeEventListener('resize', this._onResize as EventListener)
+    window.removeEventListener('blur', this._onWindowBlur as EventListener)
     document.removeEventListener('visibilitychange', this._onDocumentVisibilityChange as EventListener)
   }
 

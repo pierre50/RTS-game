@@ -71,6 +71,27 @@ export function spawnUnits(
   return { ok: true, message: formatSpawnMessage(type, spawned, ownerIndex, playerIndex != null) }
 }
 
+export function spawnAnimals(context: DevConsoleContext, typeName: string, count: string | number = 1): CommandResult {
+  const { gaia } = context.map
+  if (!gaia?.createAnimal) return { ok: false, message: 'Animals are not available on this map' }
+
+  const type = findKey(gaia.config?.animals || {}, typeName)
+  if (!type) return { ok: false, message: `Unknown animal: ${typeName}` }
+
+  let spawned = 0
+  const amount = getAmount(count)
+  for (let i = 0; i < amount; i++) {
+    const cell = getSpawnCell(context, { cellCondition: cell => canSpawnUnitOnCell(cell, {}) })
+    if (!cell) break
+    gaia.createAnimal({ i: cell.i, j: cell.j, type })
+    spawned++
+  }
+  if (!spawned) return { ok: false, message: 'No free land cell near cursor' }
+
+  context.controls?.updateVisibleCells?.()
+  return { ok: true, message: `Spawned ${spawned} ${type}` }
+}
+
 export function spawnBuilding(
   context: DevConsoleContext,
   typeName: string,

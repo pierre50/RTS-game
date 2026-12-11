@@ -102,6 +102,29 @@ function validateAnimalPath(path: unknown, size: number, label: string): void {
   })
 }
 
+function validateTargetMemory(value: unknown, size: number, label: string): void {
+  if (value == null) return
+  validateEntityPosition(value, size, label)
+  if (
+    typeof value.label !== 'string' ||
+    !value.label ||
+    typeof value.type !== 'string' ||
+    !value.type ||
+    !['resource', 'animal', 'unit', 'building'].includes(String(value.family)) ||
+    typeof value.action !== 'string' ||
+    !ANIMAL_ACTIONS.has(value.action)
+  ) {
+    fail(`Invalid save file: ${label} has an invalid target.`)
+  }
+  if (!isFiniteNumber(value.x) || !isFiniteNumber(value.y) || (value.size !== 1 && value.size !== 3)) {
+    fail(`Invalid save file: ${label} has invalid geometry.`)
+  }
+  validateOptionalBoolean(value.isDead, `${label}.isDead`)
+  validateOptionalBoolean(value.isDestroyed, `${label}.isDestroyed`)
+  validateOptionalFiniteNumber(value.quantity, `${label}.quantity`)
+  validateOptionalFiniteNumber(value.hitPoints, `${label}.hitPoints`)
+}
+
 function validateAIState(aiState: unknown, playerIndex: number): void {
   if (aiState == null) return
   if (!isObject(aiState)) fail(`Invalid save file: player ${playerIndex} AI state is invalid.`)
@@ -214,6 +237,8 @@ function validatePlayers(players: unknown, size: number, config: LoadedGameConfi
 
     units.forEach((unit: unknown, unitIndex: number) => {
       validateEntityPosition(unit, size, `player ${index} unit ${unitIndex}`)
+      validateTargetMemory(unit.targetMemory, size, `player ${index} unit ${unitIndex} targetMemory`)
+      validateTargetMemory(unit.previousTargetMemory, size, `player ${index} unit ${unitIndex} previousTargetMemory`)
       if (typeof unit.type !== 'string' || !config.units?.[unit.type]) {
         fail(`Invalid save file: player ${index} unit ${unitIndex} has an unsupported type.`)
       }
@@ -252,6 +277,12 @@ function validateAnimals(animals: unknown, size: number, config: LoadedGameConfi
     }
 
     const definition = config.animals[animal.type]
+    for (const key of ['ambientWalkAt', 'ambientCheckOriginMs']) {
+      validateOptionalFiniteNumber(animal[key], `${label}.${key}`)
+      if (typeof animal[key] === 'number' && animal[key] < 0) {
+        fail(`Invalid save file: ${label}.${key} is out of range.`)
+      }
+    }
     validateOptionalFiniteNumber(animal.quantity, `${label}.quantity`)
     if (
       typeof animal.quantity === 'number' &&

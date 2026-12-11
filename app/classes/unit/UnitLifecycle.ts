@@ -72,6 +72,7 @@ export class UnitLifecycle {
     if (unit.isDead) {
       return
     }
+    unit.context?.map.blockedMovement?.cancel(unit)
     const player = unit.owner
     const menu = unit.context?.menu
 
@@ -79,6 +80,7 @@ export class UnitLifecycle {
 
     unit.stopInterval?.()
     clearTimeout(unit.visibilityTimeout as number | undefined)
+    unit.clearTargetMemory?.(true)
     if (unit.selected && unit.owner?.isPlayed) {
       player?.unselectUnit?.(unit)
     }
@@ -99,6 +101,8 @@ export class UnitLifecycle {
     }
     unit.eventMode = 'none'
     unit.isDead = true
+    for (const observer of unit.context?.players ?? [])
+      observer.views.observeTarget?.(unit, unit.context?.map.revealEverything)
     unit.context?.map.removeFromInstanceBucket(unit)
     unit.unselect?.()
     if (unit.owner) {
@@ -130,7 +134,10 @@ export class UnitLifecycle {
   clear() {
     const unit = this.unit
     const map = unit.context?.map
+    map?.blockedMovement?.cancel(unit)
+    unit.clearTargetMemory?.(true)
     unit.isDestroyed = true
+    for (const observer of unit.context?.players ?? []) observer.views.observeTarget?.(unit, map?.revealEverything)
     const corpses = unit.owner?.corpses
     const index = corpses?.indexOf(unit) ?? -1
     if (index >= 0) {

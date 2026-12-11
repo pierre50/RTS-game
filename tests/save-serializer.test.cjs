@@ -77,6 +77,77 @@ function makeContext(mapOverrides = {}) {
 
 const { serializeGame } = loadSaveSerializer()
 
+test('unit saves retain independent observations instead of hidden live target coordinates', () => {
+  const context = makeContext()
+  const memory = {
+    label: 'gazelle',
+    family: 'animal',
+    type: 'Gazelle',
+    action: 'hunt',
+    i: 3,
+    j: 4,
+    x: -32,
+    y: 112,
+    size: 1,
+  }
+  context.players[0].units.push({
+    type: 'Villager',
+    i: 1,
+    j: 1,
+    dest: { label: 'gazelle', i: 40, j: 40 },
+    previousDest: { label: 'gold', i: 5, j: 6 },
+    targetMemory: memory,
+    previousTargetMemory: {
+      ...memory,
+      label: 'gold',
+      family: 'resource',
+      type: 'Gold',
+      action: 'minegold',
+      i: 5,
+      j: 6,
+    },
+  })
+  const unit = serializeGame(context).players[0].units[0]
+  assert.deepEqual(unit.dest, [3, 4, 'gazelle'])
+  assert.deepEqual(unit.previousDest, [5, 6, 'gold'])
+  assert.deepEqual(unit.targetMemory, memory)
+  memory.i = 12
+  assert.equal(unit.targetMemory.i, 3)
+  assert.notEqual(unit.previousTargetMemory, context.players[0].units[0].previousTargetMemory)
+})
+
+test('animal saves preserve the ambient walk deadline and reaction phase', () => {
+  const context = makeContext({
+    gaia: { units: [{ type: 'Gazelle', i: 0, j: 0, ambientWalkAt: 5125, ambientCheckOriginMs: 125 }] },
+  })
+  const save = serializeGame(context)
+  assert.equal(save.animals[0].ambientWalkAt, 5125)
+  assert.equal(save.animals[0].ambientCheckOriginMs, 125)
+})
+
+test('animal timer validation accepts older saves and rejects invalid deadlines', () => {
+  const load = require('./helpers/load-ts.cjs')
+  const { validateSaveData } = load(path.join(__dirname, '../app/serialization/SaveValidator.ts'), {
+    '../constants': { ACTION_TYPES: {}, SHEET_TYPES: {}, PLAYER_TYPES: { human: 'Human', ai: 'AI' } },
+    'pixi.js': { Assets: { cache: { get: () => ({ animals: { Gazelle: {} } }) } } },
+  })
+  const animal = { type: 'Gazelle', i: 1, j: 1 }
+  const save = {
+    world: { seed: 1, size: 2, mapType: 'plain' }, camera: { x: 0, y: 0 }, resources: [], animals: [animal],
+    players: [{ type: 'Human', isPlayed: true, views: Array.from({ length: 3 }, () => Array.from({ length: 3 }, () => ({}))) }],
+  }
+  assert.doesNotThrow(() => validateSaveData(save))
+  for (const key of ['ambientWalkAt', 'ambientCheckOriginMs']) {
+    animal[key] = 125
+    assert.doesNotThrow(() => validateSaveData(save))
+    for (const value of [-1, Infinity, NaN, '5000']) {
+      animal[key] = value
+      assert.throws(() => validateSaveData(save), /Invalid save file/)
+    }
+    delete animal[key]
+  }
+})
+
 test('seeded saves omit the full map grid', () => {
   const save = serializeGame(makeContext())
 

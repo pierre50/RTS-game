@@ -769,25 +769,34 @@ export class AI extends Player {
 
   // Remove depleted resources and destroyed buildings from tracked Sets
   cleanupSets() {
+    const observed = (target: RuntimeEntity) =>
+      this.context.map.revealEverything || this.views.isVisible(target.i, target.j)
     for (const r of this.foundedTrees) {
+      if (!observed(r)) continue
       if ((r.quantity ?? 0) <= 0 || r.isDead) this.foundedTrees.delete(r)
     }
     for (const r of this.foundedBerrybushs) {
+      if (!observed(r)) continue
       if ((r.quantity ?? 0) <= 0 || r.isDead) this.foundedBerrybushs.delete(r)
     }
     for (const r of this.foundedStones) {
+      if (!observed(r)) continue
       if ((r.quantity ?? 0) <= 0 || r.isDead) this.foundedStones.delete(r)
     }
     for (const r of this.foundedGolds) {
+      if (!observed(r)) continue
       if ((r.quantity ?? 0) <= 0 || r.isDead) this.foundedGolds.delete(r)
     }
     for (const a of this.foundedAnimals) {
+      if (!observed(a)) continue
       if (a.isDead || a.isDestroyed || (a.hitPoints ?? 0) <= 0) this.foundedAnimals.delete(a)
     }
     for (const a of this.foundedDeadAnimals) {
+      if (!observed(a)) continue
       if (a.isDestroyed || (a.quantity ?? 0) <= 0) this.foundedDeadAnimals.delete(a)
     }
     for (const r of this.foundedFish) {
+      if (!observed(r)) continue
       if ((r.quantity ?? 0) <= 0 || r.isDead) this.foundedFish.delete(r)
     }
     for (const b of this.foundedEnemyBuildings) {

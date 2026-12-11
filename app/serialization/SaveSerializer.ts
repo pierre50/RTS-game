@@ -3,6 +3,7 @@ import type { GameContextLike } from '../types/context'
 import type { PlayerLike, VisionGridLike } from '../types/player'
 import type { AssetAge } from '../types/pixi'
 import type { RuntimeEntityBase } from '../types/entities'
+import type { TargetMemory } from '../types/targetMemory'
 import type {
   SavedAIState,
   SaveEntityState,
@@ -17,6 +18,8 @@ type GridPoint = { i: number; j: number }
 type Destination = Partial<GridPoint & { x: number; y: number; label: string }>
 type SpriteState = { currentFrame?: number; loop?: boolean }
 type SerializableEntity = RuntimeEntityBase & {
+  ambientWalkAt?: number
+  ambientCheckOriginMs?: number
   action?: string | null
   assetAge?: AssetAge
   assetCiv?: string
@@ -37,6 +40,8 @@ type SerializableEntity = RuntimeEntityBase & {
   path?: GridPoint[]
   previousDest?: Destination | null
   previousWork?: string | null
+  targetMemory?: TargetMemory | null
+  previousTargetMemory?: TargetMemory | null
   queue?: string[]
   rallyPoint?: SaveRallyPoint | null
   realDest?: Destination | null
@@ -128,6 +133,8 @@ function resourceData(resource: SerializableEntity): SaveEntityState {
 function animalData(animal: SerializableEntity): SaveEntityState {
   return {
     ...filterObject(animal, [
+      'ambientWalkAt',
+      'ambientCheckOriginMs',
       'label',
       'type',
       'i',
@@ -191,8 +198,14 @@ function unitData(unit: SerializableEntity): SaveEntityState {
     loadedInTransport: unit.loadedInTransport?.label,
     currentFrame: unit.sprite?.currentFrame,
     loop: unit.sprite?.loop,
-    dest: referenceData(unit.dest),
-    previousDest: referenceData(unit.previousDest),
+    dest: unit.targetMemory
+      ? [unit.targetMemory.i, unit.targetMemory.j, unit.targetMemory.label]
+      : referenceData(unit.dest),
+    previousDest: unit.previousTargetMemory
+      ? [unit.previousTargetMemory.i, unit.previousTargetMemory.j, unit.previousTargetMemory.label]
+      : referenceData(unit.previousDest),
+    targetMemory: unit.targetMemory ? { ...unit.targetMemory } : undefined,
+    previousTargetMemory: unit.previousTargetMemory ? { ...unit.previousTargetMemory } : undefined,
     path: pathData(unit.path),
     realDest: destinationData(unit.realDest),
     buildQueue: unit.buildQueue?.length

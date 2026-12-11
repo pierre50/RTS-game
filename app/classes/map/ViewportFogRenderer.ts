@@ -70,6 +70,9 @@ export class ViewportFogRenderer {
   _darknessEraseContainer?: Container | null
   _fogEraseContainer?: Container | null
   _eraseMatrix?: Matrix | null
+  private exploredPositions?: number[]
+  private visiblePositions?: number[]
+  private erasePasses?: number
 
   constructor(map: FogRendererMap) {
     this.map = map
@@ -141,12 +144,17 @@ export class ViewportFogRenderer {
 
       didRedraw = true
       this.lastRedrawAt = now
-      const left = Math.floor((requiredLeft - CACHE_MARGIN) / CACHE_SNAP) * CACHE_SNAP
-      const top = Math.floor((requiredTop - CACHE_MARGIN) / CACHE_SNAP) * CACHE_SNAP
-      const right = Math.ceil((requiredLeft + requiredWidth + CACHE_MARGIN) / CACHE_SNAP) * CACHE_SNAP
-      const bottom = Math.ceil((requiredTop + requiredHeight + CACHE_MARGIN) / CACHE_SNAP) * CACHE_SNAP
-      const width = Math.max(1, right - left)
-      const height = Math.max(1, bottom - top)
+      // Keep the cache anchored while it still covers the requested area.
+      // Dimensions depend on viewport size, never on its phase within a tile.
+      const left = viewportCovered ? this.left : Math.floor((requiredLeft - CACHE_MARGIN) / CACHE_SNAP) * CACHE_SNAP
+      const top = viewportCovered ? this.top : Math.floor((requiredTop - CACHE_MARGIN) / CACHE_SNAP) * CACHE_SNAP
+      const width = viewportCovered
+        ? this.width
+        : Math.ceil((requiredWidth + CACHE_MARGIN * 2) / CACHE_SNAP) * CACHE_SNAP + CACHE_SNAP
+      const height = viewportCovered
+        ? this.height
+        : Math.ceil((requiredHeight + CACHE_MARGIN * 2) / CACHE_SNAP) * CACHE_SNAP + CACHE_SNAP
+      const originChanged = left !== this.left || top !== this.top
       this._ensureTargets(width, height)
       this.left = left
       this.top = top
@@ -154,18 +162,22 @@ export class ViewportFogRenderer {
       this.fogSprite?.position.set(left, top)
 
       const performanceMonitor = this.map.context.performance
+      const erasePasses = performanceMonitor?.measure ? 2 : 1
+      let changed = { explored: true, visible: true }
       const renderBase = () => {
         if (!this._darknessFill || !this._fogPattern || !this.darknessTexture || !this.fogTexture) return
-        renderer.render({ container: this._darknessFill, target: this.darknessTexture, clear: true })
+        if (changed.explored)
+          renderer.render({ container: this._darknessFill, target: this.darknessTexture, clear: true })
 
         this._fogPattern.tilePosition.set(-left, -top)
-        renderer.render({ container: this._fogPattern, target: this.fogTexture, clear: true })
+        if (changed.visible || originChanged)
+          renderer.render({ container: this._fogPattern, target: this.fogTexture, clear: true })
       }
       const drawCells = () => {
         if (!this._exploredErase || !this._visibleErase) return
-        this._exploredErase.clear()
-        this._visibleErase.clear()
-        this._drawViewportCells(this._exploredErase, this._visibleErase, views, left, top, width, height)
+        changed = this._drawViewportCells(this._exploredErase, this._visibleErase, views, left, top, width, height)
+        // Preserve the existing compositing if instrumentation is toggled.
+        if (force || this.erasePasses !== erasePasses) changed = { explored: true, visible: true }
       }
       const eraseMasks = () => {
         if (
@@ -177,13 +189,15 @@ export class ViewportFogRenderer {
           !this._fogEraseContainer
         )
           return
-        this._erase(renderer, this._exploredErase, this.darknessTexture, this._darknessEraseContainer)
-        this._erase(renderer, this._visibleErase, this.fogTexture, this._fogEraseContainer)
+        if (changed.explored)
+          this._erase(renderer, this._exploredErase, this.darknessTexture, this._darknessEraseContainer)
+        if (changed.visible || originChanged)
+          this._erase(renderer, this._visibleErase, this.fogTexture, this._fogEraseContainer)
       }
 
       if (performanceMonitor?.measure) {
-        performanceMonitor.measure('fog.viewport.base', renderBase)
         performanceMonitor.measure('fog.viewport.drawCells', drawCells)
+        performanceMonitor.measure('fog.viewport.base', renderBase)
         performanceMonitor.measure('fog.viewport.erase', () => {
           eraseMasks()
           // Keep the existing compositing coverage at shape edges. Unlike the
@@ -191,12 +205,13 @@ export class ViewportFogRenderer {
           eraseMasks()
         })
       } else {
-        renderBase()
         drawCells()
+        renderBase()
         eraseMasks()
       }
 
       this.dirty = false
+      this.erasePasses = erasePasses
     } finally {
       this.map.context.performance?.record?.(
         didRedraw ? 'fog.viewport' : 'fog.viewportSkip',
@@ -239,7 +254,9 @@ export class ViewportFogRenderer {
     top: number,
     width: number,
     height: number
-  ): void {
+  ): { explored: boolean; visible: boolean } {
+    const exploredPositions: number[] = []
+    const visiblePositions: number[] = []
     const [c0, c1, c2, c3] = [
       isometricToCartesian(left, top),
       isometricToCartesian(left + width, top),
@@ -262,13 +279,47 @@ export class ViewportFogRenderer {
 
         const x = cell.x - left
         const y = cell.y - top
-        this._drawShape(exploredErase, x, y, REVEAL_RX + FOG_BAND + OVERLAP, REVEAL_RY + FOG_BAND / 2 + OVERLAP / 2)
-        if (visible) this._drawShape(visibleErase, x, y, REVEAL_RX + OVERLAP, REVEAL_RY + OVERLAP / 2)
+        exploredPositions.push(x, y)
+        if (visible) visiblePositions.push(x, y)
       }
     }
 
-    exploredErase.fill({ color: 0xffffff })
-    visibleErase.fill({ color: 0xffffff })
+    const rebuild = (
+      graphics: Graphics,
+      positions: number[],
+      previous: number[] | undefined,
+      rx: number,
+      ry: number
+    ) => {
+      if (
+        previous &&
+        previous.length === positions.length &&
+        positions.every((value, index) => value === previous[index])
+      )
+        return false
+      graphics.clear()
+      for (let index = 0; index < positions.length; index += 2)
+        this._drawShape(graphics, positions[index], positions[index + 1], rx, ry)
+      graphics.fill({ color: 0xffffff })
+      return true
+    }
+    const explored = rebuild(
+      exploredErase,
+      exploredPositions,
+      this.exploredPositions,
+      REVEAL_RX + FOG_BAND + OVERLAP,
+      REVEAL_RY + FOG_BAND / 2 + OVERLAP / 2
+    )
+    const visible = rebuild(
+      visibleErase,
+      visiblePositions,
+      this.visiblePositions,
+      REVEAL_RX + OVERLAP,
+      REVEAL_RY + OVERLAP / 2
+    )
+    this.exploredPositions = exploredPositions
+    this.visiblePositions = visiblePositions
+    return { explored, visible }
   }
 
   _drawShape(graphics: Graphics, x: number, y: number, rx: number, ry: number): void {
@@ -307,6 +358,9 @@ export class ViewportFogRenderer {
   }
 
   _destroyTargets(): void {
+    this.erasePasses = undefined
+    this.exploredPositions = undefined
+    this.visiblePositions = undefined
     this.darknessSprite?.destroy({ texture: false, textureSource: false })
     this.fogSprite?.destroy({ texture: false, textureSource: false })
     this.darknessTexture?.destroy(true)

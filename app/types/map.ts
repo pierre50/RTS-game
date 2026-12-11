@@ -6,6 +6,8 @@ import type { ResourceAmount } from './common'
 import type { VisionViewerRef } from './vision'
 import type { Viewport } from './geometry'
 import type { TextureRef } from '../lib'
+import type { AnimalProximity } from '../services/AnimalProximity'
+import type { BlockedMovement } from '../services/BlockedMovement'
 
 export interface FogSpriteMemory {
   textureSheet: string
@@ -85,6 +87,8 @@ export interface RuntimeMap {
   addToInstanceBucket(instance: RuntimeEntity): void
   removeFromInstanceBucket(instance: RuntimeEntity): void
   updateInstanceBucket(instance: RuntimeEntity, oldI: number, oldJ: number): void
+  animalProximity?: AnimalProximity
+  blockedMovement?: BlockedMovement
   addChild: Container['addChild']
   removeChild(child: RuntimeEntity | Container): ContainerChild
 }

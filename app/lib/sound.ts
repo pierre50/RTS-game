@@ -28,6 +28,8 @@ function resolveSoundCue(cue: MaybeSoundCue): SoundCue | null {
 }
 
 export function playSoundCue(cue: MaybeSoundCue): SoundCue | null {
+  // Drop background cues instead of queuing them in Pixi's suspended audio context.
+  if (document.visibilityState !== 'visible' || !document.hasFocus()) return null
   const soundId = resolveSoundCue(cue)
   if (!soundId) return null
   sound.play(soundId as string)

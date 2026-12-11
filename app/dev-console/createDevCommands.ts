@@ -16,6 +16,7 @@ import {
   setPopMax,
   setAge,
   setCiv,
+  spawnAnimals,
   spawnBuilding,
   spawnUnits,
   toggleFog,
@@ -56,13 +57,15 @@ export function createDevCommands(): DevCommandRegistry {
   registry.register({
     name: 'list',
     aliases: ['ls'],
-    usage: 'list <units|buildings|techs|resources>',
+    usage: 'list <units|animals|buildings|techs|resources>',
     describe: 'List available items for a category',
-    complete: () => ['units', 'buildings', 'techs', 'resources'],
-    run: ([category], { player }) => {
+    complete: () => ['units', 'animals', 'buildings', 'techs', 'resources'],
+    run: ([category], { player, map }) => {
       switch (category?.toLowerCase()) {
         case 'units':
           return { ok: true, message: Object.keys(player.config.units).join('  ') }
+        case 'animals':
+          return { ok: true, message: Object.keys(map.gaia?.config?.animals || {}).join('  ') }
         case 'buildings':
           return { ok: true, message: Object.keys(player.config.buildings).join('  ') }
         case 'techs':
@@ -70,7 +73,7 @@ export function createDevCommands(): DevCommandRegistry {
         case 'resources':
           return { ok: true, message: RESOURCE_NAMES.join('  ') }
         default:
-          return { ok: false, message: 'Usage: list <units|buildings|techs|resources>' }
+          return { ok: false, message: 'Usage: list <units|animals|buildings|techs|resources>' }
       }
     },
   })
@@ -84,6 +87,17 @@ export function createDevCommands(): DevCommandRegistry {
     run: ([type, count, playerIndex], context) => {
       if (!type) return { ok: false, message: 'Usage: spawn <unit> [count] [playerIndex]' }
       return spawnUnits(context, type, count, playerIndex)
+    },
+  })
+
+  registry.register({
+    name: 'animal',
+    usage: 'animal <type> [count]',
+    describe: 'Spawn animals near cursor',
+    complete: (args, { map }) => (args.length ? [] : Object.keys(map.gaia?.config?.animals || {})),
+    run: ([type, count], context) => {
+      if (!type) return { ok: false, message: 'Usage: animal <type> [count]' }
+      return spawnAnimals(context, type, count)
     },
   })
 

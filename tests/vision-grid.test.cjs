@@ -18,6 +18,32 @@ function loadVisionGrid() {
 
 const VisionGrid = loadVisionGrid()
 
+test('target observations update active and deferred orders only while visible', () => {
+  const grid = new VisionGrid(8)
+  const memory = { label: 'prey', i: 2, j: 3, x: 0, y: 0 }
+  const previous = { ...memory }
+  grid.trackTarget(memory)
+  grid.trackTarget(previous)
+  const target = { label: 'prey', i: 4, j: 4, x: 20, y: 40, size: 1, quantity: 50 }
+  grid.observeTarget(target)
+  assert.equal(memory.i, 2)
+  grid.addViewer(4, 4, { label: 'scout' })
+  grid.observeTarget(target)
+  assert.equal(memory.i, 4)
+  assert.deepEqual(previous, memory)
+  grid.forgetTarget(previous)
+  target.quantity = 0
+  target.isDestroyed = true
+  grid.observeTarget(target)
+  assert.equal(memory.isDestroyed, true)
+  assert.equal(previous.isDestroyed, false)
+  target.i = 8
+  grid.observeTarget(target)
+  assert.equal(memory.i, 4)
+  grid.observeTarget(target, true)
+  assert.equal(memory.i, 8)
+})
+
 test('stores explored cells compactly and notifies only on first discovery', () => {
   const discovered = []
   const grid = new VisionGrid(511, [], (i, j) => discovered.push([i, j]))

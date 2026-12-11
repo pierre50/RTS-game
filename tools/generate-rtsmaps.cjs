@@ -245,7 +245,7 @@ function loadRuntimeGenerators() {
   require.extensions['.ts'] = (module, filename) => {
     if (isMapRuntime(filename)) {
       const code = babel.transformFileSync(filename, {
-        presets: [['@babel/preset-env', { targets: { node: 'current' } }], '@babel/preset-typescript'],
+        presets: [['@babel/preset-env', { targets: { node: 'current' }, modules: 'commonjs' }], '@babel/preset-typescript'],
       }).code
       module._compile(code, filename)
       return

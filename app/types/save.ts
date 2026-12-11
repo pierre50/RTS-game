@@ -3,6 +3,7 @@ import type { AnimalConfig, BuildingConfig, ResourceConfig, TechnologyConfig, Un
 import type { FogSpriteMemory } from './map'
 import type { AssetAge } from './pixi'
 import type { SerializedVisionGrid } from './vision'
+import type { TargetMemory } from './targetMemory'
 
 export type SaveReference = string | [number, number, string?]
 export type SaveGridPoint = { i: number; j: number }
@@ -11,6 +12,8 @@ export type SaveRallyPoint = SaveGridPoint & { direction: number }
 export type SaveTechnologyState = { type?: string; config?: TechnologyConfig } | null
 
 export type SaveEntityState = {
+  ambientWalkAt?: number
+  ambientCheckOriginMs?: number
   action?: string | null
   assetAge?: AssetAge
   assetCiv?: string
@@ -39,6 +42,8 @@ export type SaveEntityState = {
   path?: SaveGridPoint[]
   previousDest?: SaveReference | SaveDestination | null
   previousWork?: string | null
+  targetMemory?: TargetMemory | null
+  previousTargetMemory?: TargetMemory | null
   quantity?: number
   queue?: string[]
   rallyPoint?: SaveRallyPoint | null

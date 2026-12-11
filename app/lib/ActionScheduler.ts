@@ -3,6 +3,7 @@ type SchedulerTask = {
   elapsed: number
   interval: number
   name: string
+  createdAt: number
   oneShot?: boolean
 }
 
@@ -46,13 +47,13 @@ export class ActionScheduler {
 
   add(callback: () => void, intervalMs: number, name = 'scheduler.task'): number {
     const id = this._nextId++
-    this._tasks.set(id, { callback, interval: intervalMs, elapsed: 0, name })
+    this._tasks.set(id, { callback, interval: intervalMs, elapsed: 0, name, createdAt: this.elapsedMs })
     return id
   }
 
   addOneShot(callback: () => void, delayMs: number, name = 'scheduler.oneShot'): number {
     const id = this._nextId++
-    this._tasks.set(id, { callback, interval: delayMs, elapsed: 0, oneShot: true, name })
+    this._tasks.set(id, { callback, interval: delayMs, elapsed: 0, oneShot: true, name, createdAt: this.elapsedMs })
     return id
   }
 
@@ -81,7 +82,9 @@ export class ActionScheduler {
     this.elapsedMs += deltaMS
     this._toRemove.length = 0
     for (const [id, task] of this._tasks) {
-      task.elapsed += deltaMS
+      // Map iteration includes tasks added by callbacks. They must not receive
+      // time that elapsed before their creation (notably chained one-shot timers).
+      task.elapsed += Math.min(deltaMS, this.elapsedMs - task.createdAt)
       if (task.oneShot) {
         if (task.elapsed >= task.interval) {
           task.elapsed -= task.interval

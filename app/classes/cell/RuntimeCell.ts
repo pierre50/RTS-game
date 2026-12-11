@@ -11,6 +11,8 @@ export type RuntimeCellContext = {
   map: {
     fogMemoryLayer?: { addChild<T extends ContainerChild>(child: T): T }
     revealEverything?: boolean
+    animalProximity?: { spaceAvailable(i: number, j: number): void }
+    blockedMovement?: { spaceAvailable(i: number, j: number): void }
   }
   player?: { views?: { isViewed(i: number, j: number): boolean; isVisible(i: number, j: number): boolean } }
 }
@@ -68,7 +70,18 @@ export class RuntimeCell {
   color?: string | number
   assets: TextureRef[]
   terrainTextureName: string
-  solid: boolean
+  private _solid = false
+  get solid(): boolean {
+    return this._solid
+  }
+  set solid(value: boolean) {
+    const freed = this._solid && !value
+    this._solid = value
+    if (freed) {
+      this.map.animalProximity?.spaceAvailable(this.i, this.j)
+      this.map.blockedMovement?.spaceAvailable(this.i, this.j)
+    }
+  }
   visible: boolean
   inclined: boolean
   border: boolean

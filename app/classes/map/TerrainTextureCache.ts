@@ -11,7 +11,8 @@ type Host = {
   addChild<T extends ContainerChild>(child: T): T
   registerRenderChunk(objects: ContainerChild, bounds: Bounds): object
 }
-type Draw = {
+export type TerrainDraw = {
+  zIndex: number
   texture: Texture
   x: number
   y: number
@@ -25,13 +26,68 @@ type Draw = {
 }
 type Tile = {
   bounds: Bounds
-  draws: Draw[]
+  draws: TerrainDraw[]
   sprite: Sprite
   texture: RenderTexture | null
   lastUsed: number
   needed: boolean
 }
 const CACHE_BYTES = 128 * 1024 * 1024
+
+/** Snapshot a supported scene without retaining its display objects. */
+export function captureTerrainDraws(scene: Container): TerrainDraw[] | null {
+  const draws: TerrainDraw[] = []
+  const capture = (node: Container, x = 0, y = 0, alpha = 1): boolean => {
+    // The baked terrain uses translations and sprites. Keep the legacy baker
+    // for any future terrain feature requiring a filter, mask or transform.
+    if (
+      node.rotation ||
+      node.scale.x !== 1 ||
+      node.scale.y !== 1 ||
+      node.skew.x ||
+      node.skew.y ||
+      node.pivot.x ||
+      node.pivot.y ||
+      node.filters?.length ||
+      node.mask
+    )
+      return false
+    if (!node.visible || !node.renderable) return true
+    x += node.x
+    y += node.y
+    alpha *= node.alpha
+    if (node instanceof Sprite) {
+      const { texture, anchor } = node
+      draws.push({
+        zIndex: node.zIndex,
+        texture,
+        x,
+        y,
+        anchorX: anchor.x,
+        anchorY: anchor.y,
+        alpha,
+        tint: node.tint,
+        roundPixels: node.roundPixels,
+        blendMode: node.blendMode,
+        bounds: {
+          minX: x - anchor.x * texture.orig.width - 2,
+          minY: y - anchor.y * texture.orig.height - 2,
+          width: texture.orig.width + 4,
+          height: texture.orig.height + 4,
+        },
+      })
+    } else if (
+      Reflect.has(node, 'renderPipeId') ||
+      node.tint !== 0xffffff ||
+      (node.blendMode !== 'inherit' && node.blendMode !== 'normal')
+    )
+      return false
+    if (node.sortableChildren) node.sortChildren()
+    for (const child of node.children) if (!capture(child, x, y, alpha)) return false
+    return true
+  }
+  return capture(scene) ? draws : null
+}
 
 /** Immutable draw snapshots retain atlas textures, never cells or gameplay objects. */
 export class TerrainTextureCache {
@@ -46,57 +102,13 @@ export class TerrainTextureCache {
   ) {}
 
   initialize(scene: Container, bounds: Bounds[]): boolean {
-    const draws: Draw[] = []
-    const capture = (node: Container, x = 0, y = 0, alpha = 1): boolean => {
-      // The baked terrain uses translations and sprites. Keep the legacy baker
-      // for any future terrain feature requiring a filter, mask or transform.
-      if (
-        node.rotation ||
-        node.scale.x !== 1 ||
-        node.scale.y !== 1 ||
-        node.skew.x ||
-        node.skew.y ||
-        node.pivot.x ||
-        node.pivot.y ||
-        node.filters?.length ||
-        node.mask
-      )
-        return false
-      if (!node.visible || !node.renderable) return true
-      x += node.x
-      y += node.y
-      alpha *= node.alpha
-      if (node instanceof Sprite) {
-        const { texture, anchor } = node
-        draws.push({
-          texture,
-          x,
-          y,
-          anchorX: anchor.x,
-          anchorY: anchor.y,
-          alpha,
-          tint: node.tint,
-          roundPixels: node.roundPixels,
-          blendMode: node.blendMode,
-          bounds: {
-            minX: x - anchor.x * texture.orig.width - 2,
-            minY: y - anchor.y * texture.orig.height - 2,
-            width: texture.orig.width + 4,
-            height: texture.orig.height + 4,
-          },
-        })
-      } else if (
-        Reflect.has(node, 'renderPipeId') ||
-        node.tint !== 0xffffff ||
-        (node.blendMode !== 'inherit' && node.blendMode !== 'normal')
-      )
-        return false
-      if (node.sortableChildren) node.sortChildren()
-      for (const child of node.children) if (!capture(child, x, y, alpha)) return false
-      return true
-    }
-    if (!capture(scene)) return false
+    const draws = captureTerrainDraws(scene)
+    if (!draws) return false
+    this.initializeDraws(draws, bounds)
+    return true
+  }
 
+  initializeDraws(draws: TerrainDraw[], bounds: Bounds[]): void {
     const partitioned = partitionBounds(draws, bounds)
     for (let index = 0; index < bounds.length; index++) {
       const area = bounds[index]
@@ -117,7 +129,6 @@ export class TerrainTextureCache {
         needed: false,
       })
     }
-    return true
   }
 
   update(viewport: Viewport, margin = 128): void {

@@ -1,5 +1,7 @@
 import { cellIsDiag, instancesDistance } from '../lib/maths'
 
+export const PATH_SEARCH_MARGIN = 10
+
 let pathStamp = 0
 
 type PathCell = {
@@ -95,10 +97,10 @@ export function findInstancePath<TCell extends PathCell>(
     // The start is normally occupied by the moving unit.
     if (start === end || !reachable(end)) return []
     const mapSize = map.size ?? map.grid.length - 1
-    const minX = Math.max(Math.min(start.i, end.i) - 10, 0)
-    const maxX = Math.min(Math.max(start.i, end.i) + 10, mapSize)
-    const minY = Math.max(Math.min(start.j, end.j) - 10, 0)
-    const maxY = Math.min(Math.max(start.j, end.j) + 10, mapSize)
+    const minX = Math.max(Math.min(start.i, end.i) - PATH_SEARCH_MARGIN, 0)
+    const maxX = Math.min(Math.max(start.i, end.i) + PATH_SEARCH_MARGIN, mapSize)
+    const minY = Math.max(Math.min(start.j, end.j) - PATH_SEARCH_MARGIN, 0)
+    const maxY = Math.min(Math.max(start.j, end.j) + PATH_SEARCH_MARGIN, mapSize)
     const stamp = ++pathStamp
 
     function initCell(cell: PathCell): void {

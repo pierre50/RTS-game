@@ -145,7 +145,8 @@ export class Resource extends Instance implements ResourceEntity {
         throw new Error(`Missing texture for resource ${this.type} on ${cell.type}`)
       }
       const texture = getTexture(textureRef, Assets)
-      const textureFile = (texture as TextureWithCacheIds).textureCacheIds?.[0] || `${textureRefToString(textureRef)}.png`
+      const textureFile =
+        (texture as TextureWithCacheIds).textureCacheIds?.[0] || `${textureRefToString(textureRef)}.png`
       const spritesheet = Assets.cache.get(getTextureSheet(textureRef))
       this.textureName = textureRefToString(textureRef)
       this.sprite = Sprite.from(texture)
@@ -233,7 +234,7 @@ export class Resource extends Instance implements ResourceEntity {
     }
     const listName = 'founded' + this.type + 's'
     for (let i = 0; i < players.length; i++) {
-      if (players[i].type === PLAYER_TYPES.ai) {
+      if (players[i].type === PLAYER_TYPES.ai && (map.revealEverything || players[i].views.isVisible(this.i, this.j))) {
         const list = (players[i] as PlayerWithResourceMemory)[listName]
         if (list) {
           list.delete(this)
@@ -244,6 +245,7 @@ export class Resource extends Instance implements ResourceEntity {
     menu.updateResourcesMiniMap()
     map.removeFromInstanceBucket(this)
     this.isDead = true
+    for (const observer of players) observer.views.observeTarget?.(this, map.revealEverything)
     if (this.type === RESOURCE_TYPES.tree && !immediate) {
       this.onTreeDie()
     } else {
@@ -294,6 +296,7 @@ export class Resource extends Instance implements ResourceEntity {
       context: { map },
     } = this
     this.isDestroyed = true
+    for (const observer of this.context.players) observer.views.observeTarget?.(this, map.revealEverything)
     if (map.grid[this.i][this.j].has === this) {
       map.grid[this.i][this.j].has = null
       map.grid[this.i][this.j].solid = false

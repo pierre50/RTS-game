@@ -5,6 +5,7 @@ import type {
   VisionViewer,
   VisionViewerRef,
 } from '../types/vision'
+import type { ObservedTarget, TargetMemory } from '../types/targetMemory'
 
 export class VisionGrid {
   static EMPTY_VIEWERS: ReadonlySet<VisionViewerRef> = Object.freeze(new Set<VisionViewerRef>())
@@ -17,6 +18,7 @@ export class VisionGrid {
   stride: number
   visibleBy: Map<number, Set<VisionViewerRef>>
   visibleCount: Uint16Array
+  private targetMemories = new Map<string, Set<TargetMemory>>()
 
   constructor(
     size: number,
@@ -78,6 +80,44 @@ export class VisionGrid {
 
   isVisible(i: number, j: number): boolean {
     return this.inBounds(i, j) && this.visibleCount[this.index(i, j)] > 0
+  }
+
+  trackTarget(memory: TargetMemory): void {
+    let memories = this.targetMemories.get(memory.label)
+    if (!memories) this.targetMemories.set(memory.label, (memories = new Set()))
+    memories.add(memory)
+  }
+
+  forgetTarget(memory: TargetMemory): void {
+    const memories = this.targetMemories.get(memory.label)
+    memories?.delete(memory)
+    if (!memories?.size) this.targetMemories.delete(memory.label)
+  }
+
+  observeTarget(target: ObservedTarget, revealEverything = false): void {
+    const memories = this.targetMemories.get(target.label)
+    if (!memories) return
+    const radius = target.size === 3 ? 1 : 0
+    let visible = revealEverything
+    for (let i = target.i - radius; !visible && i <= target.i + radius; i++) {
+      for (let j = target.j - radius; j <= target.j + radius; j++) {
+        if (this.isVisible(i, j)) {
+          visible = true
+          break
+        }
+      }
+    }
+    if (!visible) return
+    for (const memory of memories) {
+      memory.i = target.i
+      memory.j = target.j
+      memory.x = target.x ?? memory.x
+      memory.y = target.y ?? memory.y
+      memory.isDead = Boolean(target.isDead)
+      memory.isDestroyed = Boolean(target.isDestroyed)
+      memory.quantity = target.quantity
+      memory.hitPoints = target.hitPoints
+    }
   }
 
   addViewer(i: number, j: number, instance: VisionViewer): boolean {

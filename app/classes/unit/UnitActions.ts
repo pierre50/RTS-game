@@ -186,6 +186,7 @@ export class UnitActions {
     t.realDest = null
     t.previousDest = null
     t.previousWork = null
+    t.clearTargetMemory?.(true)
     t.actionLocked = false
     t.pendingOrder = null
     t.blockedGatherApproach = null
@@ -244,6 +245,11 @@ export class UnitActions {
   goBackToPrevious() {
     const unit = this.unit
     const map = unit.context?.map
+    if (unit.previousTargetMemory) {
+      this.restorePreviousWork()
+      unit.resumePreviousTarget?.()
+      return
+    }
     this.clearInvalidPreviousTask()
     if (!unit.previousDest) {
       this.restorePreviousWork()
@@ -297,6 +303,7 @@ export class UnitActions {
     }: { dieOnEmpty?: boolean; checkOwner?: boolean; updateTexture?: boolean } = {}
   ) {
     const unit = this.unit
+    if (unit.updateTargetOrder?.()) return
     const menu = unit.context?.menu
     if (!unit.getActionCondition?.(unit.dest)) {
       unit.affectNewDest?.()
@@ -305,6 +312,7 @@ export class UnitActions {
     unit.setTextures?.(SHEET_TYPES.action)
     unit.startInterval?.(
       () => {
+        if (unit.updateTargetOrder?.()) return
         const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
         if (!unit.getActionCondition?.(dest)) {
           if (dieOnEmpty && dest && (dest.quantity ?? 0) <= 0) {
@@ -368,6 +376,7 @@ export class UnitActions {
 
   getAction(name: string) {
     const unit = this.unit
+    if (unit.updateTargetOrder?.()) return
     const menu = unit.context?.menu
     const player = unit.owner
     const map = unit.context?.map
@@ -394,7 +403,7 @@ export class UnitActions {
           unit.walkingSheet = Assets.cache.get(workAssets.walkingSheet)
         }
         unit.setTextures?.(SHEET_TYPES.standing)
-        if (unit.previousDest) {
+        if (unit.previousDest || unit.previousTargetMemory) {
           unit.goBackToPrevious?.()
         } else {
           unit.stop?.()
@@ -578,6 +587,7 @@ export class UnitActions {
         }
         unit.setTextures?.(SHEET_TYPES.action)
         sprite.onLoop = () => {
+          if (unit.updateTargetOrder?.()) return
           const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
           if (!unit.getActionCondition?.(dest)) {
             unit.affectNewDest?.()
@@ -618,6 +628,7 @@ export class UnitActions {
         unit.conversionChants = 0
         unit.setTextures?.(SHEET_TYPES.action)
         sprite.onLoop = () => {
+          if (unit.updateTargetOrder?.()) return
           const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
           if (!unit.getActionCondition?.(dest)) {
             unit.affectNewDest?.()
@@ -662,7 +673,7 @@ export class UnitActions {
         }
         break
       case ACTION_TYPES.takemeat:
-        this.startGathering(LOADING_TYPES.meat, this.getWorkSound('takeMeat', null), {
+        this.startGathering(LOADING_TYPES.meat, this.getWorkSound('takeMeat', SOUND_CUES.villager.gatherFood), {
           checkOwner: true,
           updateTexture: true,
         })
@@ -687,6 +698,7 @@ export class UnitActions {
         }
         unit.setTextures?.(SHEET_TYPES.action)
         sprite.onLoop = () => {
+          if (unit.updateTargetOrder?.()) return
           const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
           if (!unit.getActionCondition?.(dest)) {
             unit.affectNewDest?.()
@@ -714,6 +726,7 @@ export class UnitActions {
         }
         if (unit.sprite) {
           onSpriteLoopAtFrame(unit.sprite, 6, () => {
+            if (unit.updateTargetOrder?.()) return
             const dest = isRuntimeEntity(unit.dest) ? unit.dest : null
             if (!dest || !unit.getActionCondition?.(dest) || !unit.realDest || !map) return
             this.playSound(this.getWorkSound('throwSpear', SOUND_CUES.villager.throwSpear))

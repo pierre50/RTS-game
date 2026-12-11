@@ -3,7 +3,7 @@ import type { Command } from './DevCommandRegistry'
 import type { BuildingEntity, RuntimeEntity, UnitEntity } from '../types/entities'
 import type { RuntimeCell } from '../types/map'
 import type { PlayerLike } from '../types/player'
-import type { TechnologyConfig, UnitConfig, BuildingConfig } from '../types/config'
+import type { TechnologyConfig, UnitConfig, BuildingConfig, AnimalConfig } from '../types/config'
 
 export type DebugTickerCallback = (ticker?: { deltaTime?: number; elapsedMS?: number }) => void
 
@@ -11,7 +11,11 @@ export type DevMapLike = {
   size: number
   grid: RuntimeCell[][]
   resources: Set<DevEntity>
-  gaia?: { units: DevEntity[] } | null
+  gaia?: {
+    units: DevEntity[]
+    config?: { animals?: Record<string, AnimalConfig> }
+    createAnimal?(options: { i: number; j: number; type: string }): RuntimeEntity
+  } | null
   instantMode?: boolean
   revealEverything?: boolean
   revealTerrain?: boolean

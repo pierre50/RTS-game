@@ -8,6 +8,7 @@ import type { ConfigValue, TechnologyConfig } from './config'
 import type { TransportBoat } from '../lib/transport'
 import type { MenuButtonSpec } from './ui'
 import type { TextureRef } from '../lib'
+import type { TargetMemory } from './targetMemory'
 
 export type CommandSound = string | number | (string | number)[] | null | undefined
 export type UnitCreationExtra = {
@@ -120,6 +121,17 @@ export interface UnitEntity extends RuntimeEntityBase {
   realDest?: UnitRealDest | null
   previousDest?: RuntimeEntity | RuntimeCell | null
   previousWork?: string | null
+  targetMemory?: TargetMemory | null
+  previousTargetMemory?: TargetMemory | null
+  searchingTarget?: boolean
+  rememberTarget?: (target: RuntimeEntity | RuntimeCell | null, action: string | null) => void
+  rememberPreviousTarget?: () => void
+  resumeTargetOrder?: () => void
+  resumePreviousTarget?: () => void
+  updateTargetOrder?: () => boolean
+  clearTargetMemory?: (includePrevious?: boolean) => void
+  canUseRememberedTarget?: (target: RuntimeEntity, action: string | null) => boolean
+  refreshWorkAssets?: (action: string | null) => void
   path?: RuntimeCell[]
   hasPath?: () => boolean
   pendingOrder?: UnitPendingOrder | null
@@ -214,11 +226,7 @@ export interface UnitEntity extends RuntimeEntityBase {
   destHasMoved?: () => boolean
   moveToPath?: () => void
   getAction?: (name: string) => void
-  getActionCondition?: (
-    target: object | null | undefined,
-    action?: string,
-    extra?: UnitCreationExtra
-  ) => boolean
+  getActionCondition?: (target: object | null | undefined, action?: string, extra?: UnitCreationExtra) => boolean
   startInterval?: (callback: () => void, time: number, immediate?: boolean, name?: string) => void
   stopInterval?: () => void
   handleChangeDest?: () => void

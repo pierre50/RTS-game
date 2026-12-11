@@ -49,6 +49,17 @@ export class UnitCommands {
     this.unit = unit
   }
 
+  refreshWorkAssets(action: string | null): void {
+    const unit = this.unit
+    const workAssets = unit.work ? unit.allAssets?.[unit.work] : null
+    if (!workAssets) return
+    unit.actionSheet = getActionSheet(unit.work, action, unit)
+    unit.standingSheet = Assets.cache.get(workAssets[SHEET_TYPES.standing])
+    unit.walkingSheet = Assets.cache.get(unit.loading ? workAssets.loadedSheet : workAssets[SHEET_TYPES.walking])
+    unit.dyingSheet = Assets.cache.get(workAssets[SHEET_TYPES.dying])
+    unit.corpseSheet = Assets.cache.get(workAssets[SHEET_TYPES.corpse])
+  }
+
   isRedundantOrder(
     target: RuntimeEntity | null | undefined,
     work: string | null | undefined,
@@ -71,9 +82,11 @@ export class UnitCommands {
   ) {
     const unit = this.unit
     const menu = unit.context?.menu
-    if (!target || target.isDestroyed || unit.isDead) return false
+    if (!target || unit.isDead) return false
+    const remembered = unit.canUseRememberedTarget?.(target, action)
+    if (target.isDestroyed && !remembered) return false
     if (!preserveBuildQueue) unit.buildQueue = []
-    if (action && !checkActionCondition(unit, target, action)) return false
+    if (action && !remembered && !checkActionCondition(unit, target, action)) return false
     if (unit.actionLocked) return unit.queueOrder?.(target, action)
     if (this.isRedundantOrder(target, work, action)) return false
 
@@ -83,12 +96,16 @@ export class UnitCommands {
       unit.work !== WORK_TYPES.builder &&
       unit.action !== ACTION_TYPES.build &&
       unit.dest &&
-      !unit.previousDest
+      !unit.previousDest &&
+      !unit.previousTargetMemory
 
     if (shouldRememberPreviousTask) {
+      unit.rememberPreviousTarget?.()
       unit.previousDest = unit.dest
       unit.previousWork = unit.work
     } else if (!keepPrevious) {
+      if (unit.previousTargetMemory) unit.owner?.views?.forgetTarget?.(unit.previousTargetMemory)
+      unit.previousTargetMemory = null
       unit.previousWork = null
     }
 
@@ -110,16 +127,7 @@ export class UnitCommands {
           t(unit.type === UNIT_TYPES.villager ? unit.work || unit.type : unit.type)
         )
       }
-      const workAssets = unit.allAssets?.[work]
-      if (workAssets) {
-        unit.actionSheet = getActionSheet(work, action, unit)
-        if (!unit.loading) {
-          unit.standingSheet = Assets.cache.get(workAssets[SHEET_TYPES.standing])
-          unit.walkingSheet = Assets.cache.get(workAssets[SHEET_TYPES.walking])
-          unit.dyingSheet = Assets.cache.get(workAssets[SHEET_TYPES.dying])
-          unit.corpseSheet = Assets.cache.get(workAssets[SHEET_TYPES.corpse])
-        }
-      }
+      this.refreshWorkAssets(action)
       // If the unit is already moving when AI/job assignment changes its role,
       // refresh the walking animation immediately so the sprite matches the new work.
       if (unit.path?.length) {
@@ -142,6 +150,7 @@ export class UnitCommands {
     if (unit.actionLocked) {
       return unit.queueOrder?.(() => this.sendToWithCell(target, arrivalCell, action))
     }
+    map?.blockedMovement?.cancel(unit)
     unit.handleChangeDest?.()
     unit.stopInterval?.()
     if (!target || target.isDestroyed || unit.isDead || !arrivalCell) return false
@@ -199,6 +208,7 @@ export class UnitCommands {
     }
     // Rerouting a delivery must retain the resource to return to, not the lost depot.
     if (unit.action !== ACTION_TYPES.delivery) {
+      unit.rememberPreviousTarget?.()
       if (unit.dest) {
         unit.previousDest = unit.dest
       } else if (map) {
@@ -213,7 +223,11 @@ export class UnitCommands {
   }
 
   sendToAttack(target: RuntimeEntity) {
-    if (!checkActionCondition(this.unit, target, ACTION_TYPES.attack)) return
+    if (
+      !this.unit.canUseRememberedTarget?.(target, ACTION_TYPES.attack) &&
+      !checkActionCondition(this.unit, target, ACTION_TYPES.attack)
+    )
+      return
     return this.commonSendTo(target, WORK_TYPES.attacker, ACTION_TYPES.attack, { resource: 'attack' })
   }
 

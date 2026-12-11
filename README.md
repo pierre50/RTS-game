@@ -4,14 +4,17 @@ RTS isométrique en PixiJS avec build web via Webpack et packaging desktop via E
 
 ## Prérequis
 
-- Node.js `>= 20`
-- `pnpm`
+- Node.js `^22.22.1 || >=24.11.0`
+- `pnpm` 12.29.0 (version fixée dans `package.json`, utilisable via Corepack)
 
 ## Installation
 
 ```bash
 pnpm install
 ```
+
+La commande `pnpm typecheck` utilise TypeScript 7 (`typescript-native`). L’alias
+`typescript` fournit l’API TypeScript 6 à ESLint, qui en dépend encore.
 
 ## Développement
 

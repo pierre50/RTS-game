@@ -13,6 +13,8 @@ import { MapFog } from './MapFog'
 import { createSeededRandom } from '../../lib/random'
 import { rectangleIntersectsViewport } from '../../lib/graphics/chunkCulling'
 import { ChildLabelIndex } from '../../lib/ChildLabelIndex'
+import { AnimalProximity } from '../../services/AnimalProximity'
+import { BlockedMovement } from '../../services/BlockedMovement'
 import { TerrainChunkManager, type ChunkedTerrainMap } from './TerrainChunkManager'
 import type { ResourceAmount } from '../../types/common'
 import type { GridPosition } from '../../types/grid'
@@ -47,6 +49,8 @@ function compactPositions(positions: GeneratedPosition[]): GridPosition[] {
 
 export default class Map extends Container {
   private childLabelIndex?: ChildLabelIndex
+  readonly animalProximity = new AnimalProximity()
+  readonly blockedMovement = new BlockedMovement(() => this.context.scheduler)
 
   getIndexedChildByLabel(label: string): ContainerChild | null {
     return (this.childLabelIndex ??= new ChildLabelIndex(this)).get(label)
@@ -230,6 +234,7 @@ export default class Map extends Container {
     const bi = Math.floor(instance.i / BUCKET_SIZE)
     const bj = Math.floor(instance.j / BUCKET_SIZE)
     this.instanceBuckets?.[bi]?.[bj]?.add(instance)
+    this.animalProximity.changed(instance)
   }
 
   removeFromInstanceBucket(instance: RuntimeEntity): void {
@@ -237,6 +242,7 @@ export default class Map extends Container {
     const bi = Math.floor(instance.i / BUCKET_SIZE)
     const bj = Math.floor(instance.j / BUCKET_SIZE)
     this.instanceBuckets[bi]?.[bj]?.delete(instance)
+    this.animalProximity.changed(instance)
   }
 
   updateInstanceBucket(instance: RuntimeEntity, oldI: number, oldJ: number): void {
@@ -249,6 +255,7 @@ export default class Map extends Container {
       this.instanceBuckets[oldBi]?.[oldBj]?.delete(instance)
       this.instanceBuckets[newBi]?.[newBj]?.add(instance)
     }
+    if (oldI !== instance.i || oldJ !== instance.j) this.animalProximity.changed(instance, oldI, oldJ)
   }
 
   // MapGeneration
@@ -498,6 +505,8 @@ export default class Map extends Container {
   }
 
   override destroy(options?: Parameters<Container['destroy']>[0]): void {
+    this.blockedMovement.destroy()
+    this.animalProximity.destroy()
     this.childLabelIndex?.destroy()
     this.mapFog?.destroyTerrainResources()
     this.terrainChunkManager?.destroy()

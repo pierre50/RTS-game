@@ -42,6 +42,7 @@ import { UnitLifecycle } from './UnitLifecycle'
 import { UnitCombat } from './UnitCombat'
 import { UnitActions } from './UnitActions'
 import { UnitMovement } from './UnitMovement'
+import { UnitTargeting } from './UnitTargeting'
 import { t } from '../../lib/lang'
 import type { BuildingEntity, RuntimeEntity, UnitCommandOptions, UnitEntity } from '../../types/entities'
 import type { RuntimeCell } from '../../types/map'
@@ -113,6 +114,10 @@ export class Unit extends Instance implements UnitEntity {
   unitCombat: UnitCombat
   unitActions: UnitActions
   unitMovement: UnitMovement
+  unitTargeting: UnitTargeting
+  targetMemory: UnitEntity['targetMemory'] = null
+  previousTargetMemory: UnitEntity['previousTargetMemory'] = null
+  searchingTarget = false
   sendTo!: (target: RuntimeCell | RuntimeEntity, action?: string) => void
 
   declare sprite: AnimatedSprite
@@ -179,6 +184,7 @@ export class Unit extends Instance implements UnitEntity {
     this.unitCombat = new UnitCombat(this)
     this.unitActions = new UnitActions(this)
     this.unitMovement = new UnitMovement(this)
+    this.unitTargeting = new UnitTargeting(this)
 
     this.dest = null
     this.realDest = null
@@ -590,10 +596,39 @@ export class Unit extends Instance implements UnitEntity {
     return this.path.length > 0
   }
 
+  rememberTarget(target: RuntimeEntity | RuntimeCell | null, action: string | null) {
+    this.unitTargeting.rememberTarget(target, action)
+  }
+
+  rememberPreviousTarget() {
+    this.unitTargeting.rememberPreviousTarget()
+  }
+  resumeTargetOrder() {
+    this.unitTargeting.resumeTargetOrder()
+  }
+  resumePreviousTarget() {
+    this.unitTargeting.resumePreviousTarget()
+  }
+  updateTargetOrder() {
+    return this.unitTargeting.updateTargetOrder()
+  }
+  clearTargetMemory(includePrevious = false) {
+    this.unitTargeting.clearTargetMemory(includePrevious)
+  }
+  canUseRememberedTarget(target: RuntimeEntity, action: string | null) {
+    return this.unitTargeting.canUseRememberedTarget(target, action)
+  }
+  refreshWorkAssets(action: string | null) {
+    this.unitCommands.refreshWorkAssets(action)
+  }
+
   setDest(dest: RuntimeEntity | RuntimeCell | null) {
     if (!dest || isDestroyedDestination(dest)) {
       this.stop()
       return
+    }
+    if (!this.searchingTarget && this.targetMemory?.label !== (isEntityDestination(dest) ? dest.label : null)) {
+      this.clearTargetMemory()
     }
     this.handleSetDest && this.handleSetDest(dest, this)
     this.dest = dest
@@ -607,6 +642,7 @@ export class Unit extends Instance implements UnitEntity {
   }
 
   setPath(path: RuntimeCell[]) {
+    this.context.map.blockedMovement?.cancel(this)
     if (!path.length) {
       this.stop()
       return
@@ -722,6 +758,9 @@ export class Unit extends Instance implements UnitEntity {
     }
     if (this.handleIsAttacked?.(instance, this)) return
     const currentDest = this.dest
+    this.rememberPreviousTarget()
+    const rememberedTask = this.previousTargetMemory
+    const previousWork = this.work
     if (this.type === UNIT_TYPES.villager) {
       if (instance.family === FAMILY_TYPES.animal) {
         this.sendToHunt(instance)
@@ -732,14 +771,21 @@ export class Unit extends Instance implements UnitEntity {
       this.sendTo(instance, ACTION_TYPES.attack)
     }
     this.previousDest = currentDest
+    if (rememberedTask) {
+      this.previousTargetMemory = rememberedTask
+      this.owner.views.trackTarget?.(rememberedTask)
+      this.previousWork = previousWork
+    }
   }
 
   stop() {
+    this.context.map.blockedMovement?.cancel(this)
     if (this.currentCell.has?.label !== this.label && this.currentCell.solid) {
       this.sendTo(this.currentCell)
       return
     }
     this.handleChangeDest()
+    this.clearTargetMemory()
     this.actionLocked = false
     this.pendingOrder = null
     this.blockedGatherApproach = null

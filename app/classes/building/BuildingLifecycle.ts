@@ -348,6 +348,7 @@ export class BuildingLifecycle {
       return true
     })
     building.isDestroyed = true
+    for (const observer of building.context.players) observer.views.observeTarget?.(building, map.revealEverything)
     building.destroy({ children: true, texture: false })
   }
 }
